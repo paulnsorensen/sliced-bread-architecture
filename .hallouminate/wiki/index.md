@@ -47,6 +47,8 @@ docs site that consume it.
   redaction, concurrency, and site-build seams
 - [[architecture/sliced-bread-guard]] — why the deterministic CI guard compares
   identity sets against a shrink-only baseline, and where its trust boundary ends
+- [[architecture/depth-ratchet]] — why per-slice depth numbers ratchet against a
+  human-owned baseline, report mode is the default, and gains tighten only
 - [[decisions/index]] — accepted ADRs backing this repository's design
   decisions, one page per decision
 - [[domain-model]] — cumulative ubiquitous language for the project (Slice,

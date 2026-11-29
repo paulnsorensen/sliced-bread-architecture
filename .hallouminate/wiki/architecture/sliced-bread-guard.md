@@ -4,7 +4,7 @@ The `sliced-bread-guard` skill enforces the slice map in CI with deterministic c
 
 ## Why it exists
 
-[[research/architecture-metrics-tooling/deterministic-vs-llm-checks]] shows that about two-thirds of the doctrine checks need no LLM. The guard implements the boundary half of that proposal. The depth half is the `sliced-bread-depth-ratchet` skill. Judgment checks stay in `sliced-bread-review` and are never graded here.
+[[research/architecture-metrics-tooling/deterministic-vs-llm-checks]] shows that about two-thirds of the doctrine checks need no LLM. The guard implements the boundary half of that proposal. The depth half is the `sliced-bread-depth-ratchet` skill; see [[architecture/depth-ratchet]]. Judgment checks stay in `sliced-bread-review` and are never graded here.
 
 ## Design decisions
 

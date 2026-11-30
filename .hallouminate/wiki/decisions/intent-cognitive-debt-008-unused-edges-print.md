@@ -1,0 +1,6 @@
+# ADR intent-cognitive-debt-008: Unused may_depend_on edges print and do not fail [status: accepted]
+
+- **Context:** An unused edge is an edge that the map permits and that no production import uses. With [[decisions/intent-cognitive-debt-002-may-depend-on-intent]], an unused edge is headroom or stale intent. `--strict` already fails on stale baseline entries and stale suppressions (`skills/sliced-bread-guard/SKILL.md:112`). The schema keeps permission (`may_depend_on`) and requirement (`requires`) apart on purpose (`skills/sliced-bread-guard/SKILL.md:48`). [[research/architecture-metrics-tooling/reflexion-models-and-dsm]] names this check the absence check. The owner decided this on 2026-11-30.
+- **Decision:** The check prints each unused `may_depend_on` edge, and the exit code does not change.
+- **Alternatives:** (a) A failure under `--strict` — not chosen for now: it makes `may_depend_on` equal to `requires` in CI, and a change that removes the last import on an edge fails until a human edits the map. Its best case is that an unused permission lets an agent add an import with no gate failure and no `POLICY` line. (b) No probe.
+- **Consequences:** Each checker gets an unused-edge line. The count of unused edges in the two consumer maps is not measured. Issue #106 measures the cost of an exact map before option (a) is closed.

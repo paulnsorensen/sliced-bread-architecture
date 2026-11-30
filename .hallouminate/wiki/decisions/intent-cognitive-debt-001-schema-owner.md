@@ -1,0 +1,6 @@
+# ADR intent-cognitive-debt-001: This repository owns one slices.toml schema for all languages [status: accepted]
+
+- **Context:** The owner decided this on 2026-11-30, after an audit of this repository against intent debt and cognitive debt. The milknado map names this repository as its schema source. The parser here accepts TypeScript maps only. It rejects the maps of both consumers (milknado and skillz-that-grillz) with exit 2, because they use `language = "python"` and `roots`. So no consumer runs the guard code of this repository.
+- **Decision:** This repository owns one `slices.toml` schema document for all languages. Each consumer owns its checker.
+- **Alternatives:** (a) Each consumer owns its port — not chosen: each later map change then needs a change in each port, with no common contract. (b) This repository ships the Python backend — not chosen: it adds code and tests here, and the consumers delete their scripts.
+- **Consequences:** The schema reference must accept `language = "python"` and `roots`. That is a contract change with two consumers, so it needs a spec. A plan for a checker for each supported language is a follow-up (issue #107). Where each checker lives is not decided.

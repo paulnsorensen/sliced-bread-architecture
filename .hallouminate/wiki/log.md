@@ -38,3 +38,5 @@ Append-only journal of wiki-ingest decisions. Never a routing target.
 - 2026-12-12 · abb55c9aec6b6772 · new-page · research/code-structure-views/names-as-navigation-cues.md · Ko 2006, Sillito 2006, Piorkowski 2016, Hofmeister 2017
 - 2026-12-12 · abb55c9aec6b6772 · new-page · research/code-structure-views/hierarchy-drawing-comparisons.md · Kobsa 2004, Barlow 2001, Stasko 2000, Burch 2011, Wettel 2011
 - 2026-12-12 · abb55c9aec6b6772 · new-page · research/code-structure-views/code-maps-and-signature-skeletons.md · ARCHITECTURE.md, C4 code level, Aider, Agentless, RepoGraph, Mylar, LaToza, Dagenais
+
+- 2026-12-12 · b43799e82cc4638c · merged · research/code-structure-views/code-structure-views.md · Proposed a reader test across a steel thread, domain language and slice crusts.

@@ -38,6 +38,14 @@ The report on code file structure views leaves four choices open for the owner:
 
 The smallest check is a reader test. Give one reader who has not read the module five "where is X" questions with the file view, and record correct answers and time. Repeat with the purpose lines removed.
 
+A second Crumb file view test asks a reader to follow one case through three views and return to the same source line. Start with a failed attempt that leaves a task pending. Keep the case and revision fixed.
+
+1. **Steel thread.** Follow the calls from the command to the write. Which slice decides whether the task can run again? Ask which calls the source shows and which, if any, were observed at runtime.
+2. **Domain language.** Explain how the attempt can fail while the task stays pending. Point to the two records that support the answer.
+3. **Crusts.** Find the owning slice’s [[architecture/crust-definition|public interface]]. Identify the request the caller uses, a different exported name and a private helper. Which call site proves that the caller uses the request?
+
+Return to the original line. Record whether the reader kept the same case, found the line without searching again and distinguished an export from a call. The prototype can check that the selection survives. Only a reader test can check understanding.
+
 [^report]: See [[sources/research-report-code-file-structure-views]], evidence rows 1–32 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `code-file-structure-comprehension-maps` · Updated: 2026-12-12_
+_Source: briesearch run `code-file-structure-comprehension-maps` and Crumb prototype reader test proposal · Updated: 2026-12-12_

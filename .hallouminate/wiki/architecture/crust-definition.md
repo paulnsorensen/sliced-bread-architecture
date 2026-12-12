@@ -38,9 +38,10 @@ adopter's own bridge implementation was such an allowlist, and that its
 own follow-up spec exists specifically to delete it.
 
 A single-file privacy subdirectory in a positional-visibility language is the
-_visibility mechanism itself_, not growth structure — it is exempt from the
-2+-concrete-uses growth check even with only one file inside. This exemption
-lives in the shared `growth-guards` block; see
+_visibility mechanism itself_, not growth structure. Two concrete consumers
+are the normal evidence for new structure, not a hard requirement. A one-file
+positional crust is a canonical case that can justify structure with one
+consumer. For the shared `growth-guards` block, see
 [[architecture/growth-signals-advisory]] and
 [[architecture/doctrine-canonical-source]] for how that block stays in sync
 across consumers.

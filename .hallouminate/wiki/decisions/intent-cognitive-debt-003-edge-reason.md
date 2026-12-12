@@ -1,0 +1,6 @@
+# ADR intent-cognitive-debt-003: A reason is mandatory for each map edge [status: accepted]
+
+- **Context:** Only `[[suppress]]` has a `reason` field today, and `may_depend_on` is a list of names. The evidence for reason records is weak: ADR experiments that are known from an abstract only, with no time saving. Of the 112 edges in the two consumer maps, 31 are slice-to-slice and 81 touch a node that is not a slice. The gate already finds the edges added against the base and prints them as `POLICY` lines (`skills/sliced-bread-guard/scripts/sbguard_lib/gate.py:281-289`). The owner decided this on 2026-11-30.
+- **Decision:** A reason is mandatory for each edge in a slice map.
+- **Alternatives:** (a) New edges only — the agent recommended this, and the owner did not choose it. (b) An optional field. (c) No field; reasons stay in ADRs and pull request text.
+- **Consequences:** The owner backfills up to 112 reasons, less the edges that [[decisions/intent-cognitive-debt-002-may-depend-on-intent]] moves to the baseline. The shape of `may_depend_on` changes in each parser, so the change needs a spec. Two points are open: who writes a reason (the owner or the agent that drafts the map), and whether a `requires` edge needs one. Risk: a reason that an agent writes records the agent's intent, not the owner's.

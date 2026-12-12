@@ -26,3 +26,15 @@ Append-only journal of wiki-ingest decisions. Never a routing target.
 - 2026-11-22 · — · new-page · architecture/sliced-bread-guard.md · guard prototype (#69) had no page; records identity-set gate, shrink-only baseline, and trust-boundary gotchas
 
 - 2026-11-29 · — · new-page · architecture/depth-ratchet.md · depth ratchet prototype (#71) had no architecture page; records mode, per-slice, and tighten rationale
+
+- 2026-12-12 · ad3a5b2ec1d545a3 · new-page · sources/research-report-human-graphical-comprehension.md · source page for the briesearch report on human graphical comprehension; one page for the report, with the external sources listed
+- 2026-12-12 · ad3a5b2ec1d545a3 · new-page · research/diagram-comprehension/diagram-comprehension.md · synthesis: when a diagram helps, cognitive fit, measured results; no page owned the topic
+- 2026-12-12 · ad3a5b2ec1d545a3 · new-page · research/diagram-comprehension/diagram-size-limits.md · limits of the UML, shortest-path, and memory studies; no fixed size rule
+- 2026-12-12 · ad3a5b2ec1d545a3 · new-page · research/diagram-comprehension/edge-routing-and-path-reading.md · cost of a crossing and a bend on a path (Ware); Purchase and Ware disagree on total crossings
+- 2026-12-12 · ad3a5b2ec1d545a3 · new-page · research/diagram-comprehension/grouping-by-enclosure.md · common region (Palmer) and task-specific costs of group overlays (Jianu)
+- 2026-12-12 · ad3a5b2ec1d545a3 · new-page · research/diagram-comprehension/visual-comparison-of-versions.md · juxtaposition, superposition, explicit encoding (Gleicher); stable positions (Archambault)
+- 2026-12-12 · abb55c9aec6b6772 · new-page · sources/research-report-code-file-structure-views.md · source page for the briesearch report on code file structure views
+- 2026-12-12 · abb55c9aec6b6772 · new-page · research/code-structure-views/code-structure-views.md · synthesis: indented list, names, purpose line, fold; no page owned the topic
+- 2026-12-12 · abb55c9aec6b6772 · new-page · research/code-structure-views/names-as-navigation-cues.md · Ko 2006, Sillito 2006, Piorkowski 2016, Hofmeister 2017
+- 2026-12-12 · abb55c9aec6b6772 · new-page · research/code-structure-views/hierarchy-drawing-comparisons.md · Kobsa 2004, Barlow 2001, Stasko 2000, Burch 2011, Wettel 2011
+- 2026-12-12 · abb55c9aec6b6772 · new-page · research/code-structure-views/code-maps-and-signature-skeletons.md · ARCHITECTURE.md, C4 code level, Aider, Agentless, RepoGraph, Mylar, LaToza, Dagenais

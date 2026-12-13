@@ -42,3 +42,5 @@ Append-only journal of wiki-ingest decisions. Never a routing target.
 - 2026-12-12 · b43799e82cc4638c · merged · research/code-structure-views/code-structure-views.md · Proposed a reader test across a steel thread, domain language and slice crusts.
 
 - 2026-12-13 · 8757e4c11a81d220 · merged · research/code-structure-views/code-structure-views.md · Added a Crumb reader test for a change in call order that breaks recovery without changing the public operations.
+
+- 2026-12-13 · b844808a545998ef · merged · research/code-structure-views/code-structure-views.md · Added a reader test for explaining one Crumb node without opening the inspector.

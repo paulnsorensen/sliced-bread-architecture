@@ -91,8 +91,18 @@ case paid "Payment accepted"
 
 For the retry case, ask the reader to distinguish returning a decision (`reply`), writing a new state (`set`), explicitly keeping state without a write (`keep`) and missing evidence about the earlier path (`before ?`). Do not infer a write from a return or unchanged state from silence.
 
+### What a Crumb graph node must show without selection
+
+For a call in a Crumb steel thread, can the reader identify the input supplier and the outcome from the node alone? Hide the inspector. Ask the reader to explain each node before opening its source to check the answer.
+
+- **Owner and crust.** What is this slice responsible for? Which operation does it offer, who declares a call to it, and what goes in and out? Distinguish an operation with no declared caller from a call that this case skips.
+- **Steel thread.** Which call supplied this input? In the declined checkout, point to the failed charge, the skipped reservation and the blocked recovery. The recovery follows the failure, not the skipped call. Change the order and identify the supplier again.
+- **Domain term.** What does the term mean, who owns it, and which operations produce or require it? A declared result is not evidence that this case produced it.
+
+Repeat with a retry that calls the same start operation twice. Ask which call supplies the attempt that completes. The operation name alone cannot answer that question. Show the call ID next to its inputs, reply and state changes. A source location can support the rule without proving it ran.
+
 This is a design hypothesis. The model checks which terms are available, not which object a call used. A declared call is not proof of a call site, and a call site is not a runtime observation. Record whether the reader can explain the failure and point to the evidence for each claim.
 
 [^report]: See [[sources/research-report-code-file-structure-views]], evidence rows 1–32 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `code-file-structure-comprehension-maps` and Crumb prototype reader tests, including the checkout example from the graph language design exercise · Updated: 2026-12-13_
+_Source: briesearch run `code-file-structure-comprehension-maps` and Crumb prototype reader tests, including the checkout and node detail exercises · Updated: 2026-12-13_

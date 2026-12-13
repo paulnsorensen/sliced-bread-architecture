@@ -46,6 +46,53 @@ A second Crumb file view test asks a reader to follow one case through three vie
 
 Return to the original line. Record whether the reader kept the same case, found the line without searching again and distinguished an export from a call. The prototype can check that the selection survives. Only a reader test can check understanding.
 
+## Crumb graph language: a reader test for call order
+
+The proposed Crumb graph language connects a steel thread, domain terms and a slice’s crust through the same public operation. Test whether a reader can spot a broken failure path when call order changes but the public operations and callers do not.
+
+Give the reader this checkout example. Ask what can go wrong if the card is declined. Then ask them to fix the order without changing a contract.
+
+```text
+model Checkout base patch
+
+slice Orders "Keeps the order and coordinates checkout."
+slice Stock "Reserves stock and releases holds."
+slice Billing "Collects payment and issues receipts."
+
+term Orders.Order "A customer's request to buy the items."
+term Stock.Hold "A reservation, created only when reserve succeeds."
+term Billing.Receipt "Evidence of an accepted charge."
+
+offer Stock.reserve(Orders.Order) -> Stock.Hold
+offer Stock.release(Stock.Hold)
+offer Stock.inspect(Stock.Hold)
+offer Billing.charge(Orders.Order) -> Billing.Receipt
+
+call hold Orders -> Stock.reserve
+call pay Orders -> Billing.charge
+call undo Orders -> Stock.release
+
+case decline "Card declined"
+  given Orders.Order
+  fail pay -> undo
+  before hold pay
+  after pay hold
+
+case paid "Payment accepted"
+  given Orders.Order
+  before hold pay
+  after pay hold
+```
+
+- **Crusts.** A box names the owner. An `offer` names an operation on its public interface. A `call` names a crossing from one owner to that operation. Ask why `Stock.inspect` is public but has no caller in this model.
+- **Domain terms.** Follow `Stock.Hold` from the result of `reserve` to the input of `release`. The owner is part of the name. An unrelated `Billing.Hold` would not meet that requirement.
+- **Steel thread.** Read the numbered calls in order. A failed call produces no result. Skip the rest of the normal path and follow the recovery arrow. Before the change, `hold` supplied the reservation. After the change, `pay` fails first. The recovery `undo` needs a reservation that does not exist.
+- **Change review.** Switch between the two orders with `Stock.release` selected. Check that the same operation stays selected and that changing the last line of `decline` to `after hold pay` restores the missing input. Repeat with payment accepted. The order still changed, but the recovery is not on that path.
+
+For the retry case, ask the reader to distinguish returning a decision (`reply`), writing a new state (`set`), explicitly keeping state without a write (`keep`) and missing evidence about the earlier path (`before ?`). Do not infer a write from a return or unchanged state from silence.
+
+This is a design hypothesis. The model checks which terms are available, not which object a call used. A declared call is not proof of a call site, and a call site is not a runtime observation. Record whether the reader can explain the failure and point to the evidence for each claim.
+
 [^report]: See [[sources/research-report-code-file-structure-views]], evidence rows 1–32 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `code-file-structure-comprehension-maps` and Crumb prototype reader test proposal · Updated: 2026-12-12_
+_Source: briesearch run `code-file-structure-comprehension-maps` and Crumb prototype reader tests, including the checkout example from the graph language design exercise · Updated: 2026-12-13_

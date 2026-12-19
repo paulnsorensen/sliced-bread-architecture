@@ -11,13 +11,13 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.41.11",
+    "@astrojs/starlight": "^0.43.3",
     "@cheeselord/design": "^0.6.0",
     "astro": "^7.4.12"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "typescript": "^6.0.3"
   },
   "allowScripts": {

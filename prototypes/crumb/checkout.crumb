@@ -1,0 +1,29 @@
+model Checkout base patch
+
+slice Orders "Keeps the order and coordinates checkout."
+slice Stock "Reserves stock and releases holds."
+slice Billing "Collects payment and issues receipts."
+
+term Orders.Order "A customer's request to buy the items."
+term Stock.Hold "A reservation, created only when reserve succeeds."
+term Billing.Receipt "Evidence of an accepted charge."
+
+offer Stock.reserve(Orders.Order) -> Stock.Hold
+offer Stock.release(Stock.Hold)
+offer Stock.inspect(Stock.Hold)
+offer Billing.charge(Orders.Order) -> Billing.Receipt
+
+call hold Orders -> Stock.reserve
+call pay Orders -> Billing.charge
+call undo Orders -> Stock.release
+
+case decline "Card declined"
+  given Orders.Order
+  fail pay -> undo
+  before hold pay
+  after pay hold
+
+case paid "Payment accepted"
+  given Orders.Order
+  before hold pay
+  after pay hold

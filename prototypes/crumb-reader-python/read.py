@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Read two revisions of a Python repository and write the facts of one change.
 
-The Crumb review page draws these facts. The script states only what the source shows.
+The output is a Crumb graph document, and the diff lines as evidence beside it.
+The script states only what the source shows. It reads no file that a person wrote about the code.
 A reference is a name in the source. It is not a recorded call.
 """
 
@@ -33,6 +34,8 @@ MODEL_MARKS = {
 }
 ENTRY_DECORATOR = re.compile(r"\.(command|tool|get|post|put|delete|route|callback)\b")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
+FORMAT = "crumb-graph/1"
+VERSION = "0.1"
 
 
 def git(repo: Path, *args: str) -> bytes:
@@ -479,68 +482,10 @@ def numstat(repo: Path, base: str, head: str, roots: list[str]) -> dict[str, tup
     return out
 
 
-# ---------------------------------------------------------------- the authored review
-
-
-def parse_review(text: str) -> tuple[dict, list[str]]:
-    """Parse the part of the model that a person writes. Return the model and the errors."""
-    review: dict = {"purposes": {}, "terms": [], "threads": [], "cases": [], "title": ""}
-    errors: list[str] = []
-    cur: dict | None = None
-    for number, raw in enumerate(text.split("\n"), 1):
-        line = "" if raw.lstrip().startswith("#") else raw.strip()
-        if not line:
-            continue
-        words = re.findall(r'"[^"]*"|\S+', line)
-        key, args = words[0], [w.strip('"') for w in words[1:]]
-
-        def need(count: int) -> bool:
-            if len(args) < count:
-                errors.append(f"Line {number}: `{key}` needs {count} values.")
-                return False
-            return True
-
-        if key == "title" and need(1):
-            review["title"] = args[0]
-        elif key == "purpose" and need(2):
-            review["purposes"][args[0]] = args[1]
-        elif key == "term" and need(3):
-            review["terms"].append({"name": args[0], "owner": args[1], "says": args[2], "ref": args[4] if len(args) > 4 and args[3] == "at" else None, "line": number})
-        elif key == "thread" and need(2):
-            cur = {"id": args[0], "name": args[1], "steps": [], "line": number}
-            review["threads"].append(cur)
-        elif key == "case" and need(3):
-            cur = {"id": args[0], "thread": args[1], "name": args[2], "given": "", "before": None, "after": None, "marks": [], "tests": [], "risk": "", "line": number}
-            review["cases"].append(cur)
-        elif cur is None:
-            errors.append(f"Line {number}: `{key}` must follow a thread or a case.")
-        elif key == "step" and "steps" in cur and need(3):
-            cur["steps"].append({"id": args[0], "ref": args[1], "says": args[2], "line": number})
-        elif key == "given" and "marks" in cur and need(1):
-            cur["given"] = args[0]
-        elif key in ("before", "after") and "marks" in cur and need(1):
-            cur[key] = {"end": args[0], "says": args[1] if len(args) > 1 else ""}
-        elif key == "at" and "marks" in cur and need(3):
-            cur["marks"].append({"kind": "at", "step": args[0], "at": int(args[1]), "says": args[2], "line": number})
-        elif key == "set" and "marks" in cur and need(5) and args[3] == "->":
-            cur["marks"].append({"kind": "set", "step": args[0], "term": args[1], "from": args[2], "to": args[4], "line": number})
-        elif key == "keep" and "marks" in cur and need(3):
-            cur["marks"].append({"kind": "keep", "step": args[0], "term": args[1], "from": args[2], "line": number})
-        elif key == "skip" and "marks" in cur and need(1):
-            cur["marks"].append({"kind": "skip", "step": args[0], "says": args[1] if len(args) > 1 else "", "line": number})
-        elif key == "test" and "marks" in cur and need(1):
-            cur["tests"].append({"ref": args[0], "line": number})
-        elif key == "risk" and "marks" in cur and need(1):
-            cur["risk"] = args[0]
-        else:
-            errors.append(f"Line {number}: `{key}` is not valid here.")
-    return review, errors
-
-
 # ---------------------------------------------------------------- compare and write
 
 
-def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
+def build(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
     repo = Path(args.repo)
     base = git(repo, "rev-parse", args.base).decode().strip()
     head = git(repo, "rev-parse", args.head).decode().strip()
@@ -570,6 +515,7 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
     gone: dict[str, list[dict]] = defaultdict(list)
     fresh: dict[str, list[dict]] = defaultdict(list)
     files: list[dict] = []
+    hunks: dict[str, list[dict]] = {}
     for f in diff:
         path, old = f["path"], f["old"]
         b = before.files.get(old) if f["status"] != "A" else None
@@ -602,11 +548,11 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
             "crust": crust,
             "test": path.startswith(tests_root + "/"),
             "outside": counts[""],
-            "hunks": f["hunks"],
         }
         if (a and a.error) or (b and b.error):
             notes.append(f"{path} could not be parsed: {(a and a.error) or (b and b.error)}")
         files.append(entry)
+        hunks[entry["path"]] = f["hunks"]
         quals = list(dict.fromkeys([*(b.defs if b else {}), *(a.defs if a else {})]))
         for qual in quals:
             db = b.defs.get(qual) if b else None
@@ -795,70 +741,22 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
         d["tests"] = sorted(named, key=lambda t: (not t["changed"], t["path"], t["qual"]))[:40]
         d["testCount"] = [sum(1 for t in named if t["changed"]), len(named)]
 
-    # The part that a person wrote, checked against the facts.
-    review, problems = ({"purposes": {}, "terms": [], "threads": [], "cases": [], "title": ""}, [])
-    if args.review:
-        review, problems = parse_review(Path(args.review).read_text())
-    errors += problems
-
-    def find(ref: str, tree: Tree, root: str) -> tuple[Source, Def] | None:
-        path, _, qual = ref.partition("::")
-        src = tree.files.get(root + path)
-        d = src.defs.get(qual) if src else None
-        return (src, d) if src and d else None
-
-    on_thread: dict[str, list[str]] = defaultdict(list)
-    for thread in review["threads"]:
-        for step in thread["steps"]:
-            hit = find(step["ref"], after, args.strip or "")
-            if hit is None:
-                errors.append(f"Line {step['line']}: {step['ref']} is not in the source after the change.")
-                continue
-            src, d = hit
-            step["def"] = step["ref"] if step["ref"] in by_id else None
-            step["node"] = node_of(nodes, src.path)
-            step["at"] = [d.start, d.end]
-            step["sig"] = d.sig
-            step["path"], step["qual"] = step["ref"].split("::")
-            on_thread[step["ref"]].append(thread["id"])
-    threads = {t["id"]: t for t in review["threads"]}
-    for case in review["cases"]:
-        thread = threads.get(case["thread"])
-        if thread is None:
-            errors.append(f"Line {case['line']}: thread {case['thread']} is not declared.")
-            continue
-        steps = {s["id"]: s for s in thread["steps"]}
-        for mark in case["marks"]:
-            step = steps.get(mark["step"])
-            if step is None:
-                errors.append(f"Line {mark['line']}: step {mark['step']} is not in thread {thread['id']}.")
-            elif mark["kind"] == "at" and "at" in step:
-                lo, hi = step["at"]
-                if not lo <= mark["at"] <= hi:
-                    errors.append(f"Line {mark['line']}: line {mark['at']} is outside {step['ref']} ({lo}-{hi}).")
-                else:
-                    text = after.text[(args.strip or "") + step["path"]].split("\n")
-                    mark["text"] = text[mark["at"] - 1].strip()
-        for test in case["tests"]:
-            hit = find(test["ref"], after, "")
-            if hit is None:
-                errors.append(f"Line {test['line']}: {test['ref']} is not a test after the change.")
-            else:
-                test["at"] = hit[1].start
-                test["changed"] = test["ref"] in by_id
-                test["new"] = by_id.get(test["ref"], {}).get("change") == "added"
-    for term in review["terms"]:
-        if term["ref"]:
-            hit = find(term["ref"], after, args.strip or "")
-            if hit is None:
-                errors.append(f"Line {term['line']}: {term['ref']} is not in the source after the change.")
-            else:
-                term["def"] = term["ref"] if term["ref"] in by_id else None
-                term["at"] = hit[1].start
-                term["fields"] = hit[1].fields
-                term["model"] = hit[1].model
-    for d in defs:
-        d["threads"] = on_thread.get(d["id"], [])
+    # Every definition after the change. A person can name one that the change did not touch.
+    index: dict[str, dict] = {}
+    for path, src in sorted(after.files.items()):
+        is_test = path.startswith(tests_root + "/")
+        rows: list[list] = []
+        for d in src.defs.values():
+            row: list = [d.qual, d.kind, d.start, d.end]
+            if not is_test:
+                detail: dict = {"sig": d.sig}
+                if d.model:
+                    detail["model"] = d.model
+                    detail["fields"] = d.fields
+                row.append(detail)
+            rows.append(row)
+        if rows:
+            index[short(path)] = {"node": node_of(nodes, path), "defs": rows}
 
     node_out = []
     for node in nodes:
@@ -869,7 +767,7 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
             "kind": node.kind,
             "path": short(node.paths[0]),
             "may": node.may,
-            "purpose": review["purposes"].get(node.name) or node.purpose,
+            "doc": node.purpose,
             "files": [count(before), count(after)],
             "public": getattr(node, "public", None),
             "changed": len(mine),
@@ -880,36 +778,34 @@ def build(args: argparse.Namespace) -> tuple[dict, list[str]]:
     other = numstat(repo, base, head, ["."])
     rest = [[p, a, r] for p, (a, r) in sorted(other.items()) if not p.startswith((src_root + "/", tests_root + "/"))]
     src_files = [f for f in files if not f["test"]]
-    data = {
-        "meta": {
+    graph = {
+        "format": FORMAT,
+        "reader": {"name": "crumb-reader-python", "version": VERSION},
+        "source": {
             "repo": args.name,
-            "url": args.url,
-            "number": args.number,
-            "title": review["title"],
             "base": base,
             "head": head,
             "strip": args.strip or "",
             "sliceMap": slice_source,
-            "totals": {
-                "files": len(other),
-                "added": sum(a for a, _ in other.values()),
-                "removed": sum(r for _, r in other.values()),
-                "src": [len(src_files), sum(f["added"] for f in src_files), sum(f["removed"] for f in src_files)],
-                "tests": [len(files) - len(src_files), sum(f["added"] for f in files if f["test"]), sum(f["removed"] for f in files if f["test"])],
-            },
+        },
+        "totals": {
+            "files": len(other),
+            "added": sum(a for a, _ in other.values()),
+            "removed": sum(r for _, r in other.values()),
+            "src": [len(src_files), sum(f["added"] for f in src_files), sum(f["removed"] for f in src_files)],
+            "tests": [len(files) - len(src_files), sum(f["added"] for f in files if f["test"]), sum(f["removed"] for f in files if f["test"])],
         },
         "nodes": node_out,
         "links": links,
         "files": files,
         "defs": defs,
         "surface": surfaces,
-        "terms": review["terms"],
-        "threads": review["threads"],
-        "cases": review["cases"],
+        "index": index,
         "rest": rest,
         "notes": notes,
     }
-    return data, errors
+    evidence = {"format": "crumb-evidence/1", "base": base, "head": head, "hunks": hunks}
+    return graph, evidence, errors
 
 
 def main() -> int:
@@ -920,21 +816,20 @@ def main() -> int:
     parser.add_argument("--src", default="src", help="folder that holds the package")
     parser.add_argument("--tests", default="tests")
     parser.add_argument("--strip", default="", help="path prefix to leave out of each source path")
-    parser.add_argument("--review", help="the review file that a person wrote")
-    parser.add_argument("--name", default="")
-    parser.add_argument("--url", default="")
-    parser.add_argument("--number", type=int, default=0)
-    parser.add_argument("--out", required=True)
+    parser.add_argument("--name", default="", help="name of the repository")
+    parser.add_argument("--graph", required=True, help="where to write the graph document")
+    parser.add_argument("--evidence", required=True, help="where to write the diff lines")
     args = parser.parse_args()
-    data, errors = build(args)
+    graph, evidence, errors = build(args)
     for error in errors:
         print("error:", error, file=sys.stderr)
     if errors:
         return 1
-    body = ",\n".join(f"{json.dumps(k)}:{json.dumps(v, separators=(',', ':'))}" for k, v in data.items())
-    Path(args.out).write_text("window.CRUMB_REVIEW = {\n" + body + "\n};\n")
-    totals = data["meta"]["totals"]
-    print(f"{totals['src'][0]} source files +{totals['src'][1]} -{totals['src'][2]}, {totals['tests'][0]} test files, {len(data['defs'])} changed definitions, {len(data['surface'])} public names touched, {len(data['notes'])} notes")
+    for path, document in ((args.graph, graph), (args.evidence, evidence)):
+        Path(path).write_text(json.dumps(document, separators=(",", ":")) + "\n")
+    totals = graph["totals"]
+    known = sum(len(f["defs"]) for f in graph["index"].values())
+    print(f"{totals['src'][0]} source files +{totals['src'][1]} -{totals['src'][2]}, {totals['tests'][0]} test files, {len(graph['defs'])} changed definitions of {known}, {len(graph['surface'])} public names touched, {len(graph['notes'])} notes")
     return 0
 
 

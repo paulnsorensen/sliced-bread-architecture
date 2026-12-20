@@ -1,10 +1,10 @@
 # Crumb review: read a change from its code
 
 This prototype draws one real change: [Milknado change 532](https://github.com/paulnsorensen/milknado/pull/532), 72 source files.
-A script reads both revisions of the code and writes the facts. A person writes only the reasons.
+A reader takes the facts from both revisions of the code. A person writes only the reasons. The Crumb language checks the reasons against the facts.
 The earlier prototype in [`../crumb`](../crumb/README.md) is a model that a person writes in full.
 
-Open [index.html](./index.html) in a browser. It works offline. Only the links to GitHub need a network connection.
+Open [index.html](./index.html) in a browser. It works offline. Only the links to GitHub need a network connection. The page loads [`../crumb-language/crumb.js`](../crumb-language/crumb.js), so keep the two folders side by side.
 
 ## What a reviewer can do
 
@@ -16,13 +16,13 @@ Open [index.html](./index.html) in a browser. It works offline. Only the links t
 
 ## Three kinds of fact
 
-- **Read from the code.** Slices, public names, definitions, signatures, diffs and imports. [`extract.py`](./extract.py) parses both revisions. The slice names come from the `slices.toml` file of the repository.
+- **Read from the code.** Slices, public names, definitions, signatures, diffs and imports. The [Python reader](../crumb-reader-python/README.md) parses both revisions. The slice names come from the `slices.toml` file of the repository.
 - **Named in the source.** Who names a definition, and which tests name it. A name in the source is not a recorded call.
-- **Written by a person, then checked.** Threads, cases, terms and purposes in [`milknado-532.crumb`](./milknado-532.crumb). The extractor rejects the file when a step, a line or a test is not in the code. It cannot check that a sentence is true.
+- **Written by a person, then checked.** Threads, cases, terms and purposes in [`milknado-532.crumb`](./milknado-532.crumb). The [Crumb language](../crumb-language/SPEC.md) rejects the file when a step, a line or a test is not in the code. It cannot check that a sentence is true.
 
 Crumb did not run the code or the tests.
 
-## The review file
+## The reasons file
 
 ```text
 thread fail "A worker reports that a task failed"
@@ -42,43 +42,33 @@ case retry fail "It fails once. Three attempts are allowed."
 - `set` records a write. `keep` records that the case writes nothing. `skip` records that the case does not reach a step.
 - `before ?` means that nobody traced the path in the code before the change.
 - `term` and `purpose` give the domain words. A `term` can point at the record that holds it.
+- The language has no `title` and no `risk`. They belong to one review, so they are in [`milknado-532.review.json`](./milknado-532.review.json).
 
-## Language and product
+## Three parts
 
-This folder holds two things. A graph language describes code: a model, two notations and rules. A review product uses that language to help a person read one change. Today the two are mixed in the same files.
+Crumb was one folder. It is now three, and each part has one job.
 
-| Part                                                                                                       | Where it is today                                                           | Kind                                |
-| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ----------------------------------- |
-| The model: slices, crusts, definitions, terms, threads, steps, cases and tests, and the edges between them | The records of `data.js`. No written schema.                                | Language                            |
-| The change state of each node and edge: new, removed, moved, signature, body                               | `data.js`                                                                   | Language                            |
-| The kind of each fact: read, named, written then checked, not known                                        | The text of the page only                                                   | Language                            |
-| The text notation: 15 keywords                                                                             | `milknado-532.crumb`, read by `parse_review` in `extract.py`                | Language                            |
-| The rules: a step, a line and a test must be in the code                                                   | `build` in `extract.py`                                                     | Language                            |
-| The drawn notation: change marks, crust box, lanes, wires, arcs and state chips                            | `index.html` and 631 lines of `app.js`                                      | Language                            |
-| Questions about the graph: what a thread reaches, what is called past a crust                              | 128 lines of `app.js`                                                       | Language                            |
-| Reading a repository: Python syntax, Git diffs and `slices.toml`                                           | About 450 lines of `extract.py`                                             | Reader for one programming language |
-| The order of the page: threads, crusts, slices, models, then the remainder                                 | The left column, 268 lines of `app.js`                                      | Product                             |
-| Evidence: diff lines, signatures before and after, links to GitHub                                         | The right column, 444 lines of `app.js`, and 12,317 diff lines in `data.js` | Product                             |
-| The review record: marks, notes, progress and the export                                                   | 209 lines of `app.js` and the storage of the browser                        | Product                             |
-| The `title` and `risk` statements                                                                          | `milknado-532.crumb`                                                        | Product                             |
+| Part               | Folder                                                       | What it owns                                                                                                                   |
+| ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| The language       | [`../crumb-language`](../crumb-language/README.md)           | The model, the graph document and its schema, the text notation, the rules, the questions about the graph and the change marks |
+| A reader           | [`../crumb-reader-python`](../crumb-reader-python/README.md) | Python syntax, Git diffs and `slices.toml`. It writes a graph document, and the diff lines beside it.                          |
+| The review product | This folder                                                  | The page and its order, the diff lines and signatures as evidence, the review record, and what belongs to one review           |
 
-`app.js` has 1,757 lines. 631 draw the graph, 128 answer questions about it, 921 are the review product and 77 are shared helpers.
+The parts depend in one direction. The language uses nothing. The reader writes the format of the language and reads no reasons. The page asks the language and has no parser and no rule of its own. [`tests/crumb-language.test.mjs`](../../tests/crumb-language.test.mjs) checks these statements.
 
-The review file has 127 statements. 115 describe the code after the change, and they stay true after the change merges. 9 `before` statements describe the earlier revision. 3 belong to one review: 1 `title` and 2 `risk`.
+`data.js` keeps the parts apart under four keys:
 
-Five things do not fit yet:
+- `graph` is the graph document from the reader. Its index holds only the files that the reasons name, so it says `partial`.
+- `reasons` is the text of [`milknado-532.crumb`](./milknado-532.crumb). The page binds it to the graph with `Crumb.bind` when it opens.
+- `evidence` holds the diff lines.
+- `review` is [`milknado-532.review.json`](./milknado-532.review.json): the title, the pull request, and the risk that a reviewer wrote for two cases.
 
-- Two grammars use the name `.crumb`. The examples in [`../crumb`](../crumb/README.md) use 15 keywords and a JavaScript parser. This folder uses 15 keywords and a Python parser. The two share 7 keywords, and only `set` and `keep` have the same form in both.
-- The earlier grammar states slices, public operations and calls. Here the extractor reads those facts, and they have no text form. They are JSON in `data.js`.
-- The rules run inside the Python extractor. Nothing else can check a `.crumb` file.
+### What the cut does not do yet
+
+- The page still holds the code that draws the notation: the system, a slice, a thread, the wires and the arcs, about 630 lines of `app.js`. The specification defines the marks and the shapes, but the language has no renderer of its own.
+- Two grammars use the name `.crumb`. The examples in [`../crumb`](../crumb/README.md) use an earlier grammar and their own JavaScript parser. Only `set` and `keep` have the same form in both.
+- The facts have no text form. The graph document is JSON.
 - The views are fixed pages. A person cannot write a new question about the graph.
-- No document defines the model, the grammar or the drawn notation. The legend on the page is the only definition.
-
-A possible cut has three parts. It is a proposal, not a decision.
-
-- **Crumb, the language.** A written schema of the model, one grammar for the facts and the reasons, a checker that reads the schema, and the drawn notation.
-- **A reader for each programming language.** It writes the schema from code. The Python reader is the first.
-- **Crumb review, the product.** The page, its order, the evidence and the review record.
 
 ## Rebuild the facts
 
@@ -86,12 +76,12 @@ A possible cut has three parts. It is a proposal, not a decision.
 ./build.sh /path/to/a/milknado/clone
 ```
 
-The script needs Python 3.11 or later and Git. It uses no other package. It reads Python source only.
+The script runs three steps: the reader, then `node ../crumb-language/crumb.js check`, then [`bundle.mjs`](./bundle.mjs), which writes `data.js`. It stops at the first step that fails. It needs Python 3.11 or later, Git and Node.
 
 ## Limits
 
 - A call through an object, such as `graph.task_attempts.fail_or_raise(...)`, is matched by its method name. The match is made only when one method in the repository has that name. The page marks these matches.
 - “Not explained” means that no thread reaches the definition and no test names it directly. A test can still reach it through another call.
 - The slice map of Milknado was added after change 532. The paths of this change fit it, and the page states the revision of the map.
-- The purposes in the review file are drafts. The owner of Milknado must correct them.
+- The purposes in the reasons file are drafts. The owner of Milknado must correct them.
 - No person has tested whether this page helps a reviewer.

@@ -1,12 +1,62 @@
 'use strict'
-// Crumb review page. It draws the facts in data.js. It inserts all data as text, never as markup.
+// Crumb review page. It draws the graph in data.js with the evidence and the review record.
+// It inserts all data as text, never as markup.
 ;(() => {
-  const D = window.CRUMB_REVIEW
+  const B = window.CRUMB_REVIEW
+  const Crumb = window.Crumb
   const el = (id) => document.getElementById(id)
-  if (!D) {
-    el('stage').textContent =
-      'data.js is missing. Run ./build.sh with the path of a Milknado clone.'
+  if (!B || !Crumb) {
+    el('stage').textContent = B
+      ? 'crumb.js is missing. Keep the crumb-language folder beside this folder.'
+      : 'data.js is missing. Run ./build.sh with the path of a Milknado clone.'
     return
+  }
+
+  // data.js keeps three things apart: the graph that a reader took from the code, the reasons
+  // that a person wrote, and what belongs to this review. The language binds the reasons to
+  // the graph. This page adds the evidence and the review record.
+  const G = B.graph
+  const model = Crumb.bind(G, Crumb.parse(B.reasons))
+  if (model.errors.length) {
+    el('stage').textContent = 'The reasons do not match the code. ' + model.errors.join(' ')
+    return
+  }
+  const Q = Crumb.query(G, model)
+  // The text of one line after the change, when the diff shows that line.
+  function lineText(path, number) {
+    for (const hunk of B.evidence.hunks[path] || []) {
+      let n = hunk.n
+      for (const [mark, text] of hunk.lines) {
+        if (mark === '-') continue
+        if (n === number) return text.trim()
+        n += 1
+      }
+    }
+    return ''
+  }
+  for (const node of G.nodes) node.purpose = model.purposes[node.name] || node.doc
+  for (const file of G.files) file.hunks = B.evidence.hunks[file.path] || []
+  for (const def of G.defs) def.threads = model.onThread[def.id] || []
+  const stepOf = (item, mark) =>
+    model.threads.find((t) => t.id === item.thread).steps.find((s) => s.id === mark.step)
+  const D = {
+    meta: { ...G.source, totals: G.totals, ...B.review },
+    nodes: G.nodes,
+    links: G.links,
+    files: G.files,
+    defs: G.defs,
+    surface: G.surface,
+    rest: G.rest,
+    notes: G.notes,
+    terms: model.terms,
+    threads: model.threads,
+    cases: model.cases.map((item) => ({
+      ...item,
+      risk: B.review.risks[item.id] || '',
+      marks: item.marks.map((mark) =>
+        mark.kind === 'at' ? { ...mark, text: lineText(stepOf(item, mark).path, mark.at) } : mark,
+      ),
+    })),
   }
 
   // ---------------------------------------------------------------- helpers
@@ -53,50 +103,13 @@
   const defsOfFile = group(defs, (d) => d.path)
   const threadBy = new Map(D.threads.map((t) => [t.id, t]))
   const caseBy = new Map(D.cases.map((c) => [c.id, c]))
-  const MINOR = new Set(['doc', 'layout'])
+  // The language owns the vocabulary and the questions about the graph.
+  const { MINOR, COVER, CHANGE } = Crumb
+  const { stepDefs, reach, cover, depth } = Q
   const lines = (d) => d.added + d.removed
-
-  const stepDefs = new Set()
-  for (const t of D.threads) for (const st of t.steps) if (st.def) stepDefs.add(st.def)
-  const reach = new Set(stepDefs)
-  for (const stack = [...stepDefs]; stack.length;) {
-    const d = byId.get(stack.pop())
-    for (const use of (d && d.uses) || []) {
-      if (!reach.has(use)) {
-        reach.add(use)
-        stack.push(use)
-      }
-    }
-  }
-  const cover = (d) =>
-    MINOR.has(d.change)
-      ? 'minor'
-      : d.change === 'removed'
-        ? 'gone'
-        : stepDefs.has(d.id)
-          ? 'thread'
-          : reach.has(d.id)
-            ? 'reach'
-            : d.testCount[1]
-              ? 'test'
-              : 'none'
-  const COVER = {
-    thread: 'A step on a thread',
-    reach: 'Called from a thread step',
-    test: 'Named by a test',
-    none: 'Not explained',
-    gone: 'Removed',
-    minor: 'Comment or layout only',
-  }
   const covered = group(src, cover)
   const unexplained = (covered.get('none') || []).sort((a, b) => lines(b) - lines(a))
-  const leaks = src.filter(
-    (d) =>
-      !d.public &&
-      d.change !== 'removed' &&
-      (nodeBy.get(d.node) || {}).kind === 'slice' &&
-      d.callers.some((c) => c.call && c.node !== d.node),
-  )
+  const leaks = Q.pastCrust
   const models = src.filter((d) => d.model && !MINOR.has(d.change))
   const bodyOnly = src
     .filter((d) => d.change === 'body' && !d.public)
@@ -105,28 +118,6 @@
   const tests = defs.filter(isTest)
   const srcFiles = D.files.filter((f) => !f.test)
   const totalLines = sum(srcFiles, (f) => f.added + f.removed)
-
-  const depthMemo = new Map()
-  function depth(name, seen = new Set()) {
-    if (depthMemo.has(name)) return depthMemo.get(name)
-    if (seen.has(name)) return 0
-    seen.add(name)
-    const node = nodeBy.get(name)
-    const value = node && node.may.length ? 1 + Math.max(...node.may.map((m) => depth(m, seen))) : 0
-    depthMemo.set(name, value)
-    return value
-  }
-
-  const CHANGE = {
-    added: ['+', 'new'],
-    removed: ['−', 'removed'],
-    moved: ['→', 'moved'],
-    signature: ['~', 'signature changed'],
-    body: ['~', 'body changed'],
-    doc: ['·', 'comment only'],
-    layout: ['·', 'layout only'],
-    same: ['=', 'not changed'],
-  }
   function badge(change, edited) {
     const [mark, word] = CHANGE[change] || ['', change]
     const text = change === 'moved' && edited ? `moved, ${edited} changed` : word
@@ -1752,5 +1743,5 @@
   })
   readHash()
   render()
-  window.CRUMB_STATE = { S, cover, unexplained, leaks, looked, totalLines }
+  window.CRUMB_STATE = { S, D, cover, unexplained, leaks, looked, totalLines }
 })()

@@ -1,0 +1,9 @@
+{
+  "title": "Failed tasks get a retry budget",
+  "url": "https://github.com/paulnsorensen/milknado",
+  "number": 532,
+  "risks": {
+    "unknown": "The task stays running and the attempt stays active. This thread does not show what frees the node. See the thread for a dead owner.",
+    "held": "With the unconfirmed start case, a node can stay running after its owner is dead. Ask the author what frees it."
+  }
+}

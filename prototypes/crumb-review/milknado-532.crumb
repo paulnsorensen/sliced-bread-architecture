@@ -1,9 +1,7 @@
-# The part of the Crumb model that a person writes.
-# The extractor reads slices, public names, definitions, callers and tests from the code.
-# It rejects this file when a step, a line or a test is not in the code after the change.
+# The reasons that a person writes about the code, in the Crumb text notation.
+# A reader takes slices, public names, definitions, callers and tests from the code.
+# The Crumb checker rejects this file when a step, a line or a test is not in the code after the change.
 # The purposes are drafts. The owner of Milknado must correct them.
-
-title "Failed tasks get a retry budget"
 
 purpose graph "Owns task state, attempts, and the decision to allow another try."
 purpose dispatch "Starts one worker for one node and reports how it ended."
@@ -93,7 +91,6 @@ case unknown fail "It fails, and nothing confirmed the start. Three attempts are
   skip startup "The graph stopped at the check."
   skip count "The graph stopped at the check."
   skip free "The node is not given back."
-  risk "The task stays running and the attempt stays active. This thread does not show what frees the node. See the thread for a dead owner."
   test tests/test_task_attempts.py::test_unknown_start_holds_current_owner_without_spending_budget
   test tests/test_attempt_publication_edges.py::test_unconfirmed_exception_holds_bounded_attempt
 
@@ -128,7 +125,6 @@ case held reclaim "The owner is dead, and an active attempt with a budget above 
   after running "The release is refused and the node stays running."
   at free 18 "New guard: no release while an active attempt with a budget above 1 owns the node."
   keep free Task running
-  risk "With the unconfirmed start case, a node can stay running after its owner is dead. Ask the author what frees it."
   test tests/test_unknown_attempt_reclaim.py::test_dead_owner_unknown_start_keeps_retry_claim_fenced
 
 thread reset "A person resets a failed or blocked node"

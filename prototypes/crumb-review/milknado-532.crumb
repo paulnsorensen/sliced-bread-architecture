@@ -1,0 +1,146 @@
+# The part of the Crumb model that a person writes.
+# The extractor reads slices, public names, definitions, callers and tests from the code.
+# It rejects this file when a step, a line or a test is not in the code after the change.
+# The purposes are drafts. The owner of Milknado must correct them.
+
+title "Failed tasks get a retry budget"
+
+purpose graph "Owns task state, attempts, and the decision to allow another try."
+purpose dispatch "Starts one worker for one node and reports how it ended."
+purpose execution "Schedules nodes and decides what runs next."
+purpose coordinator "Runs native worker turns and their recovery."
+purpose common "Shared domain values and ports."
+purpose adapters "Talks to tmux, git and operating system processes."
+purpose app "Wires commands to the domains."
+purpose cli "Command line entry points."
+purpose mcp "Tool entry points for agents."
+purpose web "Browser entry points."
+
+term Task graph "One unit of work. It keeps its identity across attempts."
+term Attempt graph "One try of a task. The budget is fixed on the row when the attempt opens." at domains/graph/_task_attempt_models.py::TaskAttemptRecord
+term FailureReport graph "What a caller sends when a worker failed." at domains/graph/_task_attempt_models.py::FinalizeTaskFailure
+term Disposition graph "The answer to a failure report. It is not always a stored task status." at domains/graph/_task_attempt_models.py::FailureDisposition
+term Budget common "max_node_attempts. The default is 1, and 1 keeps the result that failed tasks had before." at domains/common/config.py::MilknadoConfig
+
+thread fail "A worker reports that a task failed"
+  step claim   domains/dispatch/lifecycle.py::dispatch_node_sync "Dispatch claims the node for one run."
+  step run     domains/dispatch/lifecycle.py::_run_claimed_node "Dispatch runs the worker and watches how it ends."
+  step open    domains/dispatch/_sync_completion.py::start_sync_attempt "Dispatch asks the graph to open one attempt for this try."
+  step row     domains/graph/_task_attempts.py::start_attempt "The graph writes the attempt row."
+  step confirm domains/dispatch/_sync_completion.py::confirm_execution "Dispatch records that the worker process started."
+  step finish  domains/dispatch/lifecycle.py::_finish_dispatch "The worker failed. Dispatch builds a failure report."
+  step settle  domains/dispatch/_attempt_completion.py::settle_counted_failure "Dispatch hands the report to the graph."
+  step ask     domains/graph/_task_attempt_facade.py::TaskAttemptFacade.fail_or_raise "The graph accepts the report."
+  step tx      domains/graph/_task_attempts.py::finalize_failure "One transaction decides and writes."
+  step check   domains/graph/_task_attempts.py::_failure_record "The graph reads the attempt and stops early when the failure must not be counted."
+  step startup domains/graph/_task_attempts.py::_finish_startup_failure "A worker that never started fails the task without a count."
+  step count   domains/graph/_task_attempts.py::_finish_counted_failure "The graph counts the failure and picks the next status."
+  step free    domains/graph/_owner_release.py::release "The graph gives the node back so that a later run can claim it."
+
+case default fail "It fails. One attempt is allowed (the default)."
+  given "budget 1 · start confirmed"
+  before failed "Each failed task ended as failed."
+  after failed "The same result. The run error now starts with the attempt number."
+  skip startup "The worker started."
+  at count 236 "The budget is 1, so the graph writes failed."
+  set count Task running -> failed
+  set count Attempt active -> failed
+  skip free "The node is not given back."
+  test tests/test_task_attempts.py::test_default_limit_keeps_failed_status
+
+case retry fail "It fails once. Three attempts are allowed."
+  given "budget 3 · 0 counted failures · start confirmed"
+  before failed "Each failed task ended as failed."
+  after pending "A later run claims the node and the task runs again."
+  skip startup "The worker started."
+  at count 232 "1 of 3 is below the budget, so the graph releases the node."
+  set count Attempt active -> failed
+  set free Task running -> pending
+  test tests/test_attempt_publication_edges.py::test_exception_after_exec_counts_once
+  test tests/test_attempt_budget_reset.py::test_internal_requeue_keeps_failure_count
+
+case last fail "It fails a third time. Three attempts are allowed."
+  given "budget 3 · 2 counted failures · start confirmed"
+  before failed "Each failed task ended as failed."
+  after blocked "The budget is used up. A person decides what happens next."
+  skip startup "The worker started."
+  at count 234 "3 of 3 uses the last attempt, so the graph blocks the node."
+  set count Task running -> blocked
+  set count Attempt active -> failed
+  skip free "The node is not given back."
+  test tests/coordinator/test_native_worker_evidence.py::test_failure_after_worker_invocation_bind_requeues_then_blocks
+
+case nostart fail "The worker never started."
+  given "budget 3 · start recorded as failed"
+  before ? "The code before the change has no attempt row. Crumb did not trace this path."
+  after failed "The task fails, and the failure is not counted against the budget."
+  skip confirm "The worker did not start."
+  at startup 193 "The graph writes failed and counts nothing."
+  set startup Task running -> failed
+  set startup Attempt active -> startup_failed
+  skip count "A start failure is not counted."
+  skip free "The node is not given back."
+  test tests/test_attempt_publication_edges.py::test_startup_failure_result_is_final_and_does_not_spend_budget
+
+case unknown fail "It fails, and nothing confirmed the start. Three attempts are allowed."
+  given "budget 3 · start not confirmed"
+  before ? "The code before the change has no start evidence. Crumb did not trace this path."
+  after running "The graph answers unknown_start and writes nothing."
+  skip confirm "Nothing confirmed the start."
+  at check 181 "The budget is above 1 and the start is not confirmed, so the graph stops here."
+  keep check Task running
+  keep check Attempt active
+  skip startup "The graph stopped at the check."
+  skip count "The graph stopped at the check."
+  skip free "The node is not given back."
+  risk "The task stays running and the attempt stays active. This thread does not show what frees the node. See the thread for a dead owner."
+  test tests/test_task_attempts.py::test_unknown_start_holds_current_owner_without_spending_budget
+  test tests/test_attempt_publication_edges.py::test_unconfirmed_exception_holds_bounded_attempt
+
+case lost fail "It fails, but another run owns the node now."
+  given "budget 3 · the run lost the node"
+  before ? "Crumb did not trace this path in the code before the change."
+  after running "The graph answers lost_fence and writes nothing."
+  at check 176 "The attempt is not active for this owner, so the graph stops here."
+  keep check Task running
+  keep check Attempt active
+  skip startup "The graph stopped at the check."
+  skip count "The graph stopped at the check."
+  skip free "The node is not given back."
+  test tests/test_attempt_publication_edges.py::test_lost_owner_rejects_failure_without_reclassifying_attempt
+
+thread reclaim "A later run finds a running node whose owner is dead"
+  step entry domains/graph/graph.py::MikadoGraph.try_reclaim "A dispatch asks the graph to free the node."
+  step probe domains/graph/_status_reclaim.py::try_reclaim "The graph reads the owner. Only a recorded process that is dead counts."
+  step free  domains/graph/_owner_release.py::release "The graph sets the node to pending unless a bounded attempt holds it."
+
+case dead reclaim "The owner is dead and no retry holds the node."
+  given "owner process dead · no active attempt with a budget above 1"
+  before pending "The reclaim freed the node."
+  after pending "The same result."
+  at probe 44 "The owner is dead, so the graph asks for a release with reclaim set."
+  set free Task running -> pending
+  test tests/test_unknown_attempt_reclaim.py::test_dead_owner_without_bounded_attempt_keeps_reclaim_path
+
+case held reclaim "The owner is dead, and an active attempt with a budget above 1 holds the node."
+  given "owner process dead · attempt active · budget 3"
+  before pending "The reclaim freed each node with a dead owner."
+  after running "The release is refused and the node stays running."
+  at free 18 "New guard: no release while an active attempt with a budget above 1 owns the node."
+  keep free Task running
+  risk "With the unconfirmed start case, a node can stay running after its owner is dead. Ask the author what frees it."
+  test tests/test_unknown_attempt_reclaim.py::test_dead_owner_unknown_start_keeps_retry_claim_fenced
+
+thread reset "A person resets a failed or blocked node"
+  step subtree domains/graph/_status.py::set_subtree_status "The graph checks each node of the subtree, then applies the new status."
+  step apply   domains/graph/_status.py::_apply_subtree_status "A step to pending now clears the count first."
+  step clear   domains/graph/_task_attempts.py::reset_failed_attempts "Earlier failed attempts stop counting."
+
+case reopen reset "A person sets a blocked node back to pending."
+  given "budget 3 · 3 counted failures · node blocked"
+  before pending "The node went back to pending. No count existed."
+  after pending "The node goes back to pending and the count starts again."
+  at apply 53 "New call: clear the counted failures before the node becomes pending."
+  set clear Attempt failed -> reset
+  set apply Task blocked -> pending
+  test tests/test_attempt_budget_reset.py::test_operator_reopen_resets_exhausted_budget

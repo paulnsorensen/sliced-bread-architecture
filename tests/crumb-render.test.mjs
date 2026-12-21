@@ -60,8 +60,13 @@ function section(id, made = html) {
 const ENTITY = { lt: '<', gt: '>', quot: '"', '#39': "'", '#61': '=', amp: '&' }
 // Removing one tag can join the two halves of another, so the tags go until none is left.
 function untagged(part) {
-  const less = part.replace(/<[^>]+>/g, '')
-  return less === part ? part : untagged(less)
+  let rest = part
+  let before
+  do {
+    before = rest
+    rest = rest.replace(/<[^>]+>/g, '')
+  } while (rest !== before)
+  return rest
 }
 const text = (part) =>
   untagged(part.replace(/\n/g, '')).replace(

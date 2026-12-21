@@ -394,12 +394,18 @@
     if (S.q.trim().length >= 2) {
       const q = S.q.trim().toLowerCase()
       const hits = defs.filter((d) => d.id.toLowerCase().includes(q))
+      const fileHits = D.files.filter((f) => f.path.toLowerCase().includes(q))
       rail.replaceChildren(
         find,
-        h('p', { class: 'hint', id: 'hits' }, `${count(hits.length, 'changed definition')} match.`),
+        h(
+          'p',
+          { class: 'hint', id: 'hits' },
+          `${count(fileHits.length, 'file')} and ${count(hits.length, 'changed definition')} match.`,
+        ),
         h(
           'div',
           {},
+          fileHits.slice(0, 60).map((f) => fileItem(f)),
           hits.slice(0, 60).map((d) => defItem(d, `${base(d.path)} · ${d.qual}`)),
         ),
       )
@@ -1045,22 +1051,33 @@
                 'div',
                 { class: 'box' },
                 h('div', { class: 'k' }, `${count(c.tests.length, 'test')} named for this case`),
-                c.tests.map((test) =>
-                  h(
-                    'button',
-                    {
-                      class: 'row' + (isSel('def', test.ref) ? ' sel' : ''),
-                      onclick: () => go({ sel: { t: 'def', id: test.ref } }),
-                      title: test.ref,
-                    },
+                c.tests.map((test) => {
+                  const label = [
                     h('span', { class: 'nm mono' }, test.ref.slice(test.ref.indexOf('::') + 2)),
                     h(
                       'span',
                       { class: 'rt sub' },
                       test.new ? 'new' : test.changed ? 'changed' : 'exists',
                     ),
-                  ),
-                ),
+                  ]
+                  // A test that did not change has no definition on the page, so it gets a link to the source.
+                  return byId.has(test.ref)
+                    ? h(
+                        'button',
+                        {
+                          class: 'row' + (isSel('def', test.ref) ? ' sel' : ''),
+                          onclick: () => go({ sel: { t: 'def', id: test.ref } }),
+                          title: test.ref,
+                        },
+                        label,
+                      )
+                    : h(
+                        'div',
+                        { class: 'row', title: test.ref },
+                        label,
+                        out(url(test.ref.split('::')[0], D.meta.head, test.at), 'open'),
+                      )
+                }),
                 h(
                   'p',
                   { class: 'sub', style: 'font-size:12px;margin-top:4px' },

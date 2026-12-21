@@ -398,6 +398,17 @@ function run(folder, ...args) {
   return done.stdout
 }
 
+// In `shadowed` the parameter hides the import. In `plain` the name is the import.
+const SHADOW = `from .mod import guard
+
+
+def shadowed(guard):
+    return guard(1)
+
+
+def plain():
+    return guard(None)
+`
 function put(folder, path, text) {
   mkdirSync(dirname(join(folder, path)), { recursive: true })
   writeFileSync(join(folder, path), text)
@@ -418,6 +429,9 @@ function readChange() {
     put(folder, 'src/pkg/mod.py', MODULE)
     put(folder, 'src/pkg/more.py', MORE)
     if (hasTypeAlias) put(folder, 'src/pkg/alias.py', ALIAS)
+    // Git writes this path in quotes in the diff header, because it has a byte above 127.
+    put(folder, 'src/pkg/café.py', 'def brew():\n    return 1\n')
+    put(folder, 'src/pkg/shadow.py', SHADOW)
     put(folder, 'tests/test_mod.py', 'def test_new(a):\n    return 1 if a else 2\n')
     git('add', '.')
     git('commit', '-q', '-m', 'head')
@@ -852,10 +866,23 @@ test('a method has flow. A class, a test and a removed function have none', () =
   assert.equal('flow' in byQual.test_new, false)
 })
 
+test('a path that Git writes in quotes is read', () => {
+  assert.ok(graph.files.some((file) => file.path === 'src/pkg/café.py'))
+  assert.ok(graph.defs.some((def) => def.id === 'src/pkg/café.py::brew'))
+})
+
+test('a parameter with the name of an import is not a call of the import', () => {
+  const callers = graph.defs
+    .find((def) => def.id === 'src/pkg/mod.py::guard')
+    .callers.map((item) => item.def)
+  assert.deepEqual(callers, ['src/pkg/shadow.py::plain'])
+})
+
 test('the evidence holds the text of each definition that has flow', () => {
   const withFlow = graph.defs.filter((def) => def.flow).map((def) => def.id)
   assert.deepEqual(Object.keys(evidence.bodies).sort(), withFlow.sort())
-  assert.equal(withFlow.length, 8 + MORE.split('\ndef ').length - 1 + (hasTypeAlias ? 1 : 0))
+  // The 3 are brew in café.py, and shadowed and plain in shadow.py.
+  assert.equal(withFlow.length, 8 + MORE.split('\ndef ').length - 1 + (hasTypeAlias ? 1 : 0) + 3)
   assert.deepEqual(evidence.bodies['src/pkg/mod.py::guard'], {
     line: 14,
     text: [

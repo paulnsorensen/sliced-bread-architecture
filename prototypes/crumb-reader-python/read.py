@@ -34,6 +34,9 @@ MODEL_MARKS = {
 }
 ENTRY_DECORATOR = re.compile(r"\.(command|tool|get|post|put|delete|route|callback)\b")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
+# Git writes a path in C quotes when it has a byte above 127, a quote, a backslash or a control character.
+QUOTED = r'"(?:[^"\\]|\\.)*"'
+DIFF = re.compile(rf"^diff --git ({QUOTED}|a/.*?) ({QUOTED}|b/.*)$")
 FORMAT = "crumb-graph/1"
 VERSION = "0.3"
 SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
@@ -424,6 +427,9 @@ def make_def(node: ast.AST, qual: str, kind: str, rows: list[str]) -> Def:
             names.visit(node.returns)
         for stmt in node.body:
             names.visit(stmt)
+        # A bare name that the function binds is not the import of the same name.
+        bound = bound_names(node)
+        names.out = [item for item in names.out if item[0] not in bound]
     out = Def(
         qual=qual,
         kind=kind,
@@ -665,6 +671,29 @@ def node_of(nodes: list[Node], path: str) -> str:
 # ---------------------------------------------------------------- the diff
 
 
+def bound_names(func: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    """Give the names that a function binds: its parameters, its assignments and its nested definitions."""
+    args = func.args
+    out = {arg.arg for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg] if arg}
+    stack: list[ast.AST] = list(func.body)
+    while stack:
+        item = stack.pop()
+        if isinstance(item, SCOPES):
+            if not isinstance(item, ast.Lambda):
+                out.add(item.name)
+            continue
+        if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store):
+            out.add(item.id)
+        stack.extend(ast.iter_child_nodes(item))
+    return out - {"self", "cls"}
+
+
+def git_path(text: str) -> str:
+    """Give the path of one side of a diff header, without the a/ or b/ in front."""
+    if text.startswith('"'):
+        text = ast.literal_eval(text).encode("latin-1").decode("utf-8", "replace")
+    return text[2:]
+
 def read_diff(repo: Path, base: str, head: str, roots: list[str]) -> list[dict]:
     raw = git(repo, "diff", "-M", "-U3", "--no-color", base, head, "--", *roots).decode("utf-8", "replace")
     files: list[dict] = []
@@ -673,7 +702,10 @@ def read_diff(repo: Path, base: str, head: str, roots: list[str]) -> list[dict]:
     old = new = 0
     for line in raw.split("\n"):
         if line.startswith("diff --git "):
-            a, b = line[len("diff --git a/") :].split(" b/", 1)
+            sides = DIFF.match(line)
+            if sides is None:
+                raise SystemExit(f"read.py: cannot read the diff header: {line}")
+            a, b = git_path(sides[1]), git_path(sides[2])
             cur = {"old": a, "path": b, "status": "M", "added": 0, "removed": 0, "hunks": []}
             files.append(cur)
             hunk = None

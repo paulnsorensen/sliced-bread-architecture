@@ -98,7 +98,7 @@ case lost fail "It fails, but another run owns the node now."
   given "budget 3 · the run lost the node"
   before ? "Crumb did not trace this path in the code before the change."
   after running "The graph answers lost_fence and writes nothing."
-  at check 176 "The attempt is not active for this owner, so the graph stops here."
+  at check 180 "The node now belongs to another run, so the owner check fails and the graph stops here."
   keep check Task running
   keep check Attempt active
   skip startup "The graph stopped at the check."

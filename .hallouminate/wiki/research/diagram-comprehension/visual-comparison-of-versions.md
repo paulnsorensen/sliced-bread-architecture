@@ -20,7 +20,7 @@ Stable node positions helped readers with specific orientation tasks. Archambaul
 
 If a pull-request view can match the same task across versions, it can draw the difference directly. Keep the task in one place and label both paths. Compare this with separate views: does the reader have to remember one path while finding the other? See [[research/diagram-comprehension/diagram-size-limits]].
 
-The report proposes showing one real diff in both forms and recording missed changes. For example, in Milknado #532, ask why a first failure with three attempts allowed returns a task to `pending` while an unconfirmed start leaves it `running`. Ask the reader to locate the deciding line using the file and symbol cues in [[research/code-structure-views/code-structure-views]]. Record errors and time separately.
+The report proposes showing one real diff in both forms and recording missed changes. For example, in Milknado pull request [#532](https://github.com/paulnsorensen/milknado/pull/532) (base 46177fd9, head e5d0c007), ask why a first failure with three attempts allowed returns a task to `pending` while an unconfirmed start leaves it `running`. Ask the reader to locate the deciding line using the file and symbol cues in [[research/code-structure-views/code-structure-views]]. Record errors and time separately.
 
 Related: [[research/diagram-comprehension/diagram-comprehension]].
 

@@ -1364,7 +1364,7 @@ case retry "Retry succeeds"
             'The model records this effect on ' + f.term + '.'
         } else {
           title =
-            visibleChange && delta.orderChanged
+            visibleChange && delta.orderChanged && !delta.added.length && !delta.removed.length
               ? 'Same calls, different order.'
               : 'The path has its inputs.'
           sub =
@@ -1769,11 +1769,13 @@ case retry "Retry succeeds"
           const { reply, changes } = row.effect
           if (reply) fact(row, 'reply', reply)
           for (const f of changes) {
+            // The last effect of the earlier version is compared only with the last effect of this one.
+            const last = v.steps.findLast((s) => s.effect.changes.some((a) => a.term === f.term))
             const p =
               rev === 1 &&
               delta.known &&
               (delta.old.get(row.id)?.effect.changes.find((a) => a.term === f.term) ||
-                prior.find((a) => a.term === f.term))
+                (last === row && prior.findLast((a) => a.term === f.term)))
             const old =
               p && (p.to || p.from) !== (f.to || f.from) ? ' (was ' + (p.to || p.from) + ')' : ''
             fact(row, (f.to ? 'set ' : 'keep ') + name(f.term), stateText(f) + old)

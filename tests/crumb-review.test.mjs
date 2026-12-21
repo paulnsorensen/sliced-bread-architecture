@@ -69,6 +69,13 @@ test('the diff shows the line that decides each case', () => {
   assert.equal(Object.keys(shown).length, 9)
   assert.equal(shown.retry, 'graph.release(request.node_id, request.owner_run_id)')
   assert.match(shown.held, /NOT EXISTS \(SELECT 1 FROM task_attempts/)
+  // Two exits of this function have the same text. The line before tells the owner check from the first one.
+  const lost = model.cases.find((item) => item.id === 'lost')
+  const mark = lost.marks.find((m) => m.kind === 'at')
+  const path = model.threads
+    .find((t) => t.id === lost.thread)
+    .steps.find((s) => s.id === mark.step).path
+  assert.equal(headLine(path, mark.at - 1), 'reason = "task attempt owner fence lost"')
 })
 
 test('each risk of the review record names a case of the reasons', () => {

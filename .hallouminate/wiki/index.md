@@ -66,3 +66,5 @@ docs site that consume it.
   how a crust should present a deep module so behavior reads clearly: doctrine
   gap (no presentation form, no single-file crust doc convention, no delivery
   crust term), APOSD interface-cost grounding, three observed Python forms
+- [[research/existing-architecture-analysis-tools/existing-architecture-analysis-tools]] —
+  existing tools for deterministic slice-and-spine calculations

@@ -14,22 +14,25 @@ It needs `gh` with a login, `jq`, `cmp`, `grep` and `tr`.
 1. It checks the file and the names. A check that fails prints one line and exits with 1.
 2. It reads the head commit of the pull request.
 3. It sends the file with `PUT repos/<repo>/pulls/<number>/artifacts/<name>`, as type `embedded_html`, for that commit. Then it prints one line that says the artifact is now published on the pull request.
-4. It reads the artifact back and compares the stored text with the file, byte for byte. When they are equal, it prints the artifact number and the byte count.
+4. It reads the list of artifacts of the pull request and takes the number of the artifact with that name. GitHub reads one artifact by its number, not by its name.
+5. It reads the artifact back by number and compares the stored text with the file, byte for byte. When they are equal, it prints the artifact number and the byte count.
 
 With `--dry-run` it does step 1 only. It prints the request that it would send and calls nothing on the network.
 
 ## When the read-back fails
 
-The artifact is public as soon as step 3 succeeds. Step 4 can still fail in three ways:
+The artifact is public as soon as step 3 succeeds. Steps 4 and 5 can still fail in five ways:
 
+- The request that lists the artifacts fails.
+- The list does not hold the name.
 - The request that reads the artifact back fails.
 - The reply has no text body.
 - The stored text differs from the file. The message gives the byte count of the file and the byte count of the stored text.
 
-In each of them the script exits with 1. It says that the artifact is published, it says which of the three happened, and it prints the command that removes the artifact:
+In each of them the script exits with 1. It says that the artifact is published, it says which of the five happened, and it prints the command that removes the artifact. The command names the artifact by number when step 4 found the number, and by name when it did not:
 
 ```sh
-gh api -X DELETE repos/<owner>/<repo>/pulls/<number>/artifacts/<name> -H 'X-GitHub-Api-Version: 2026-03-10'
+gh api -X DELETE repos/<owner>/<repo>/pulls/<number>/artifacts/<artifact number> -H 'X-GitHub-Api-Version: 2026-03-10'
 ```
 
 ## What it refuses
@@ -59,6 +62,6 @@ The checks read the file as bytes. A capital letter and a small letter count as 
   - a `srcset` that starts with a `data:` address and then names another file
   - an attribute of an `<image>`, `<feImage>`, `<use>` or `<script>` element that follows a quote with no partner in the same element
 - The checks also refuse some pages that load nothing. One example is a page that shows the text `src=` unescaped. The [renderer](../crumb-render/README.md) escapes the equals sign for that reason. Another example is a name that ends in one of the attribute names, such as `data-src`.
-- Nobody has run the script without `--dry-run` yet. So no request of the script is confirmed against GitHub, and the command that removes an artifact is not confirmed. The name of the field that holds the artifact number is a guess: the script reads `.artifact.number`, then `.artifact.id`, and it prints `unknown` when the reply has neither.
-- GitHub could change the text that it stores, for example cut the last line end. Then step 4 fails for each page, and the byte counts in the message show the difference.
+- One run without `--dry-run` is confirmed against GitHub: the script published a page of 96359 bytes on 2026-12-21, and GitHub stored the text byte for byte, with the last line end. The command that removes an artifact is not confirmed, by number or by name.
+- The script reads one page of the list of artifacts. A pull request with more artifacts than one page holds can hide the name, and then step 4 fails.
 - No test calls GitHub. [`tests/crumb-publish.test.mjs`](../../tests/crumb-publish.test.mjs) runs the script with `--dry-run`, and it runs the read-back against a stand-in for `gh`.

@@ -9,20 +9,23 @@ import { fileURLToPath } from 'node:url'
 // No test here calls GitHub. Each run of publish.sh finds a stand-in for gh first on PATH.
 const script = fileURLToPath(new URL('../prototypes/crumb-publish/publish.sh', import.meta.url))
 const SHA = '0123456789abcdef0123456789abcdef01234567'
-const ARTIFACT = 'repos/o/r/pulls/7/artifacts/crumb'
+const LIST = 'repos/o/r/pulls/7/artifacts'
+const ARTIFACT = `${LIST}/crumb`
 const VERSION = 'X-GitHub-Api-Version: 2026-03-10'
-const REMOVE = `gh api -X DELETE ${ARTIFACT} -H '${VERSION}'`
+const remove = (target) => `gh api -X DELETE ${target} -H '${VERSION}'`
 const PAGE = '<!doctype html>\n<p>a page</p>\n'
 
 // The stand-in for gh writes each call to the file `calls`. It answers the read-back from the
 // file `reply.json`, and it fails when that file is missing. The PUT fails when the file
-// `put-fails` exists.
+// `put-fails` exists. The list of artifacts gives the number 3 for each name. It fails when the
+// file `list-fails` exists, and it gives no number when the file `no-number` exists.
 const STAND_IN = `#!/bin/sh
 here="$(dirname "$0")"
 echo "$*" >>"$here/calls"
 case "$*" in
   *"--jq .head.sha"*) echo ${SHA} ;;
   *"-X PUT"*) [ ! -e "$here/put-fails" ] ;;
+  *"select(.name"*) [ ! -e "$here/list-fails" ] && { [ -e "$here/no-number" ] || echo 3; } ;;
   *) cat "$here/reply.json" ;;
 esac
 `
@@ -219,12 +222,12 @@ function send(dir, reply, name = 'page.html') {
 }
 
 // After the PUT, a failure says that the artifact is published and how to remove it.
-function publishedBut(run, pattern) {
+function publishedBut(run, pattern, target = `${LIST}/3`) {
   assert.equal(run.status, 1, run.stdout + run.stderr)
   assert.match(run.stdout, /the artifact crumb is now published on pull request 7 of o\/r/)
   assert.match(run.stderr, /the artifact crumb IS published on pull request 7 of o\/r, but /)
   assert.match(run.stderr, pattern)
-  assert.ok(run.stderr.includes(`to remove it, run: ${REMOVE}\n`), run.stderr)
+  assert.ok(run.stderr.includes(`to remove it, run: ${remove(target)}\n`), run.stderr)
   assert.doesNotMatch(run.stdout, /read back artifact/)
 }
 
@@ -237,20 +240,32 @@ test('the read-back passes when the stored text equals the file', () =>
       'the artifact crumb is now published on pull request 7 of o/r, at commit 01234567',
       'read back artifact 3 (crumb) of o/r#7: the stored text equals page.html, 30 bytes',
     ])
+    // GitHub reads one artifact by its number, so the read-back does not use the name.
     assert.deepEqual(calls(dir), [
       'api repos/o/r/pulls/7 --jq .head.sha',
       `api -X PUT ${ARTIFACT} -H ${VERSION} -f type=embedded_html -F body=@page.html -f commit_oid=${SHA}`,
-      `api ${ARTIFACT} -H ${VERSION}`,
+      `api ${LIST} -H ${VERSION} --jq .[] | select(.name == "crumb") | .number`,
+      `api ${LIST}/3 -H ${VERSION}`,
     ])
-
-    // The name of the field that holds the artifact number is a guess, so the script tries two.
-    assert.match(send(dir, { artifact: { id: 9, body: PAGE } }).stdout, /read back artifact 9 /)
-    assert.match(send(dir, { artifact: { body: PAGE } }).stdout, /read back artifact unknown /)
 
     // gh gets ./ before a file name that starts with a dash.
     const dash = send(dir, { artifact: { number: 3, body: PAGE } }, '-page.html')
     assert.equal(dash.status, 0, dash.stderr)
     assert.match(calls(dir)[1], / -F body=@\.\/-page\.html /)
+  }))
+
+test('a list of artifacts without the number says that the artifact is published', () =>
+  inFolder((dir) => {
+    // Before the number is known, the command that removes the artifact names it by name.
+    writeFileSync(join(dir, 'no-number'), '')
+    const none = send(dir, { artifact: { number: 3, body: PAGE } })
+    publishedBut(none, /but the list of artifacts does not hold the name crumb\n/, ARTIFACT)
+    assert.equal(calls(dir).length, 3)
+
+    writeFileSync(join(dir, 'list-fails'), '')
+    const failed = send(dir, { artifact: { number: 3, body: PAGE } })
+    publishedBut(failed, /but the request that lists the artifacts failed\n/, ARTIFACT)
+    assert.equal(calls(dir).length, 3)
   }))
 
 test('a failed PUT does not say that the artifact is published', () =>

@@ -102,14 +102,22 @@ gh api -X PUT "$url" -H "$version" -f type=embedded_html -F "$body" -f "commit_o
 echo "the artifact $name is now published on pull request $number of $repo, at commit ${sha:0:8}"
 
 # From here on the artifact is public. A failure says so, and it gives the command that removes the artifact.
+list="repos/$repo/pulls/$number/artifacts"
+remove="$url"
 published_but() {
   echo "publish.sh: the artifact $name IS published on pull request $number of $repo, but $*" >&2
-  echo "publish.sh: to remove it, run: gh api -X DELETE $url -H '$version'" >&2
+  echo "publish.sh: to remove it, run: gh api -X DELETE $remove -H '$version'" >&2
   exit 1
 }
 
+# GitHub reads one artifact by its number, not by its name. The list of artifacts gives the number.
+artifact="$(gh api "$list" -H "$version" --jq ".[] | select(.name == \"$name\") | .number")" ||
+  published_but "the request that lists the artifacts failed"
+[[ "$artifact" =~ ^[0-9]+$ ]] || published_but "the list of artifacts does not hold the name $name"
+remove="$list/$artifact"
+
 # Read the artifact back. The stored text must equal the file, byte for byte.
-gh api "$url" -H "$version" >"$work/reply.json" || published_but "the request that reads it back failed"
+gh api "$list/$artifact" -H "$version" >"$work/reply.json" || published_but "the request that reads it back failed"
 # The jq filter strings passes the body only when it is a string, so jq fails for any other reply.
 jq -ej '.artifact.body | strings' "$work/reply.json" >"$work/stored.html" || published_but "the reply to the read-back has no text body"
 stored="$(wc -c <"$work/stored.html")"
@@ -118,6 +126,4 @@ differs=0
 cmp -s -- "$file" "$work/stored.html" || differs=$?
 ((differs <= 1)) || published_but "cmp failed with status $differs, so the stored text was not compared with $file"
 ((differs == 0)) || published_but "the stored text differs from $file: the file has $bytes bytes and the stored text has $stored bytes"
-# The name of the field that holds the artifact number is a guess. README.md says why.
-artifact="$(jq -r '.artifact.number // .artifact.id // "unknown"' "$work/reply.json")" || artifact=unknown
 echo "read back artifact $artifact ($name) of $repo#$number: the stored text equals $file, $bytes bytes"

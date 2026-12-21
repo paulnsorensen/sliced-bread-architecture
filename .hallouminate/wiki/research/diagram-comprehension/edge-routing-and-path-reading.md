@@ -14,14 +14,20 @@ Purchase (1997) compared five layout properties in an online experiment. "Reduci
 
 ## Arrowheads and other marks for edge direction
 
-Holten and others (2011) state that their earlier study "showed that arrowheads are a poor choice for depicting directionality in all but very simple graphs", because the heads overlap and clutter. A tapered edge, wide at the source and narrow at the target, was read fastest on sparse graphs in the 2011 study with 25 participants. Several direction cues on one edge gave no gain. These results use random graphs and the task "is there an edge from A to B", so they apply to dense drawings more than to a diagram with a few labelled arrows. Source: <https://petra.isenberg.cc/publications/papers/Holten_2011_AEP.pdf>.
+Two studies by Holten and others measured marks for edge direction. Neither study used a diagram with a few labelled arrows.
+
+Holten and van Wijk (2009) first tested six single-cue representations, and the standard arrow was one of them. Thirty people took part in that experiment: twenty students and ten scientific staff. They answered whether a one-step or a two-step directed connection existed between two nodes of a random graph. The authors conclude that "a standard arrow representation should be avoided whenever possible". They say that its low performance is "probably due to" arrowheads that cause occlusion and clutter. A tapered edge, wide at the start and narrow at the end, performed best. Combinations of taper, intensity, and curvature gave a small gain or no gain over the best single cue. No combination included an arrowhead. Only excerpts of the 2009 paper were read.
+
+Holten and others (2011) tested 25 participants on five representations: tapered, animated, compressed animated, glyph, and compressed glyph. The 2011 study had no arrowhead condition. Its sentence that arrowheads "are a poor choice for depicting directionality in all but very simple graphs" is a summary of the 2009 study. The task was "Is it possible to go from the green node to the orange node in exactly one step?" on random graphs of 70, 140, and 280 nodes. The tapered edge was the fastest overall and the best on the sparse graphs. On the dense graphs, participants were significantly more correct with the compressed animated edge than with the tapered edge.
+
+These results apply to dense drawings more than to a diagram with a few labelled arrows. They do not show that an arrowhead is a poor choice on a small diagram; the 2011 summary itself excepts "very simple graphs". Sources: <https://dl.acm.org/doi/pdf/10.1145/1518701.1519054>, <https://petra.isenberg.cc/publications/papers/Holten_2011_AEP.pdf>.
 
 ## Use of the path results for Crumb edges
 
-The path results give two rules to test on Crumb boards. First, keep the paths that the board's questions need free of crossings and sharp bends, and accept a crossing elsewhere. Second, do not add a second direction mark to an edge. No retrieved study covers the direction of flow or the place of a label on an edge.
+The path results give one rule and one hypothesis to test on Crumb boards. The rule: keep the paths that the board's questions need free of crossings and sharp bends, and accept a crossing elsewhere. The hypothesis: a second direction cue on an edge gives little or no gain. The only evidence is the 2009 test that stacked taper, intensity, and curvature. That test did not combine an arrowhead with a label or a colour, so it is not a rule against such a pair. No retrieved study covers the direction of flow or the place of a label on an edge.
 
 Related: [[research/diagram-comprehension/diagram-comprehension]].
 
 [^report]: See [[sources/research-report-human-graphical-comprehension]], evidence rows 15–19 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `human-diagram-comprehension-perception-studies` · Updated: 2026-12-12_
+_Source: briesearch run `human-diagram-comprehension-perception-studies`; primary-source check of 2026-12-20, see [[sources/research-check-cognition-claims]] · Updated: 2026-12-20 · Supersedes: the arrowhead statement as a result of the 2011 study, and the rule "do not add a second direction mark to an edge" · 2026-12-20_

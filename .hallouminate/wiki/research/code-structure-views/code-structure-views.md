@@ -10,10 +10,10 @@ Developers spend about 58 percent of their time on program comprehension (Xia 20
 
 Four results from the report on code file structure views decide the form of the view:
 
-1. **Indented list.** No tree visualization system gave a benefit significantly beyond the file-explorer list, and treemaps were the slowest form. See [[research/code-structure-views/hierarchy-drawing-comparisons]].
+1. **Indented list.** No tree visualization system gave a benefit significantly beyond the file-explorer list (Kobsa 2004). In that study, Treemap 3.2 was as fast as the list, with no significant difference. A treemap without text was the slowest of four drawings in one experiment with 15 people (Barlow and Neville 2001). See [[research/code-structure-views/hierarchy-drawing-comparisons]].
 2. **Names first.** A developer reads the file name, then the names inside the file, then opens the file. See [[research/code-structure-views/names-as-navigation-cues]].
-3. **A purpose beside the name.** Names mislead often, and the reason behind code is what developers find hardest to get. See [[research/code-structure-views/names-as-navigation-cues]] and [[research/code-structure-views/code-maps-and-signature-skeletons]].
-4. **Fewer entries.** A tree filtered to the relevant elements raised productivity in a field study, and more structure reduced the score of an AI agent in one benchmark. See [[research/code-structure-views/code-maps-and-signature-skeletons]].
+3. **A purpose beside the name.** In one debugging study of 10 developers, names often misled them, and those names were mostly method names. The reason behind code is what developers find hardest to get. See [[research/code-structure-views/names-as-navigation-cues]] and [[research/code-structure-views/code-maps-and-signature-skeletons]].
+4. **Fewer entries.** A tree filtered to the relevant elements raised productivity in a field study. In one benchmark, a large extract of a code graph lowered the score of one AI coding tool. The extract was about 10,505 tokens and went into the prompt without a summary. Three smaller extracts of the graph raised the score. The source does not show that more structure lowers the score. See [[research/code-structure-views/code-maps-and-signature-skeletons]].
 
 ## What a code structure view must not try to do
 
@@ -23,7 +23,7 @@ A spatial overview helps overview questions only. The city drawing of a codebase
 
 - The indented list was not beaten (Kobsa 2004), but a city drawing beat an IDE with a spreadsheet (Wettel 2011). The baselines differ, and the city won on overview questions only.
 - Human-facing advice (ARCHITECTURE.md, the C4 model) keeps symbol detail out of a kept document. Maps for AI agents (Aider, Agentless) put signatures in. The first group writes a document that a person keeps; the second generates the map each time.
-- Names are the main cue and names often mislead. Both hold.
+- Names are the main cue and names often mislead. Both hold in the same small studies. The measured rate is for navigation to methods (Piorkowski 2016), not for file names.
 
 ## Open choices for a Crumb file view
 
@@ -105,4 +105,4 @@ This is a design hypothesis. The model checks which terms are available, not whi
 
 [^report]: See [[sources/research-report-code-file-structure-views]], evidence rows 1–32 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `code-file-structure-comprehension-maps` and Crumb prototype reader tests, including the checkout and node detail exercises · Updated: 2026-12-13_
+_Source: briesearch run `code-file-structure-comprehension-maps` and Crumb prototype reader tests, including the checkout and node detail exercises; primary-source check of 2026-12-20, see [[sources/research-check-cognition-claims]] · Updated: 2026-12-20 · Supersedes: "treemaps were the slowest form", "Names mislead often", "more structure reduced the score of an AI agent" · 2026-12-20_

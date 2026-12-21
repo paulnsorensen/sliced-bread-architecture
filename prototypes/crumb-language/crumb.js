@@ -58,9 +58,20 @@
       const line = raw.trim()
       if (!line || line.startsWith('#')) return
       const number = index + 1
-      const [key, ...quoted] = line.match(/"[^"]*"|\S+/g)
-      const args = quoted.map((word) => word.replace(/^"+|"+$/g, ''))
       const fail = (message) => reasons.errors.push(`Line ${number}: ${message}`)
+      const tokens = line.match(/"[^"]*"|\S+/g)
+      // A text starts and ends with a quote on its line. Without this rule, each word of the text
+      // becomes a value and the words after the first are lost.
+      const torn = tokens.find((token) => token.includes('"') && !/^"[^"]*"$/.test(token))
+      if (torn) {
+        return fail(
+          torn.startsWith('"')
+            ? `\`${torn}\` starts a text that has no closing quote.`
+            : `\`${torn}\` holds a quote that does not start a text.`,
+        )
+      }
+      const [key, ...quoted] = tokens
+      const args = quoted.map((word) => word.replace(/^"+|"+$/g, ''))
       const word = Object.hasOwn(WORDS, key) ? WORDS[key] : null
       if (!word) return fail(`\`${key}\` is not a keyword.`)
       const [where, needs] = word
@@ -218,7 +229,8 @@
       return def.testCount[1] ? 'test' : 'none'
     }
 
-    // Another slice calls these definitions, but no crust exports them.
+    // The definitions of a slice that no crust exports, when a caller in another node of the
+    // graph calls them. The other node can be a slice or not.
     const pastCrust = graph.defs.filter(
       (def) =>
         !def.test &&
@@ -241,7 +253,77 @@
       return value
     }
 
-    return { stepDefs, reach, cover, pastCrust, depth }
+    // The conditions of a definition that decide whether one line of it runs.
+    const inside = (line, span) => !!span && line >= span[0] && line <= span[1]
+    // Why the reader can miss a condition of a line, in the order of the answer.
+    const UNREAD = ['loop', 'handler', 'match', 'nested', 'operand', 'part', 'exit']
+    function around(id, line) {
+      const def = byId.get(id)
+      const flow = def && def.flow
+      // A flow without `unread` comes from an older reader. It cannot say where a condition is missing.
+      if (!flow || !Array.isArray(flow.unread)) return null
+      if (!def.h || line < def.h.line || line > def.h.end) return null
+      const statement = flow.spans.find((span) => inside(line, span)) || [line, line]
+      const conditions = []
+      for (const decision of flow.decisions) {
+        let how = null
+        let holds = null
+        if (inside(line, decision.at)) how = 'is'
+        else if (inside(line, decision.yes)) [how, holds] = ['inside', true]
+        else if (inside(line, decision.no)) [how, holds] = ['inside', false]
+        else if (inside(line, decision.rest) && !(decision.exit && decision.exitNo)) {
+          ;[how, holds] = ['after', !decision.exit]
+        }
+        if (how) {
+          const { kind, at, test, reads, yes, no, exit, exitNo } = decision
+          conditions.push({ kind, at, test, reads, yes, no, exit, exitNo, how, holds })
+        }
+      }
+      // An assignment inside one part of a decision gives the value only to a line in the same part.
+      const reaches = (assign, at) =>
+        flow.decisions.every((decision) =>
+          [decision.yes, decision.no].every(
+            (part) => !inside(assign.at[0], part) || inside(at, part),
+          ),
+        )
+      const inputs = []
+      for (const condition of conditions) {
+        for (const name of condition.reads) {
+          if (inputs.some((input) => input.name === name) || flow.rebinds.includes(name)) continue
+          const made = flow.assigns.filter((assign) => assign.name === name)
+          const one = made.length === 1 && made[0].at[1] < condition.at[0]
+          if (one && reaches(made[0], condition.at[0])) inputs.push({ name, at: made[0].at })
+        }
+      }
+      inputs.sort((a, b) => a.at[0] - b.at[0])
+      const unread = UNREAD.filter((why) =>
+        flow.unread.some((range) => range.why === why && inside(line, range.at)),
+      )
+      return { def: id, line, statement, conditions, inputs, unread }
+    }
+    function conditions(id, line) {
+      const found = around(id, line)
+      if (!found) return null
+      const calls = []
+      for (const caller of byId.get(id).callers) {
+        if (!caller.call || !caller.def) continue
+        const hit = around(caller.def, caller.line)
+        if (!hit) continue
+        const { conditions: held, inputs, unread } = hit
+        calls.push({
+          def: caller.def,
+          path: caller.path,
+          line: caller.line,
+          conditions: held,
+          inputs,
+          unread,
+        })
+      }
+      calls.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.line - b.line))
+      return { ...found, calls }
+    }
+
+    return { stepDefs, reach, cover, pastCrust, depth, conditions }
   }
 
   return { FORMAT, CHANGE, MINOR, COVER, parse, bind, check, query }

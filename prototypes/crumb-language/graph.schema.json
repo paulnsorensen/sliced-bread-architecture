@@ -223,11 +223,71 @@
             "changed": { "type": "array", "items": { "type": "string" } }
           }
         },
+        "flow": { "$ref": "#/$defs/flow" },
         "public": { "type": "boolean" },
         "callers": { "type": "array", "items": { "$ref": "#/$defs/reference" } },
         "uses": { "type": "array", "items": { "type": "string" } },
         "tests": { "type": "array", "items": { "$ref": "#/$defs/reference" } },
         "testCount": { "$ref": "#/$defs/counts" }
+      }
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer" }
+    },
+    "maybeLines": {
+      "type": ["array", "null"],
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer" }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "at", "test", "reads", "yes", "no", "exit", "exitNo", "rest"],
+      "properties": {
+        "kind": { "enum": ["if", "expr", "while"] },
+        "at": { "$ref": "#/$defs/lines" },
+        "test": { "type": "string" },
+        "reads": { "type": "array", "items": { "type": "string" } },
+        "yes": { "$ref": "#/$defs/maybeLines" },
+        "no": { "$ref": "#/$defs/maybeLines" },
+        "exit": { "enum": ["return", "raise", "continue", "break", null] },
+        "exitNo": { "enum": ["return", "raise", "continue", "break", null] },
+        "rest": { "$ref": "#/$defs/maybeLines" }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decisions", "assigns", "rebinds", "spans", "unread"],
+      "properties": {
+        "decisions": { "type": "array", "items": { "$ref": "#/$defs/decision" } },
+        "assigns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "at"],
+            "properties": { "name": { "type": "string" }, "at": { "$ref": "#/$defs/lines" } }
+          }
+        },
+        "rebinds": { "type": "array", "items": { "type": "string" } },
+        "spans": { "type": "array", "items": { "$ref": "#/$defs/lines" } },
+        "unread": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "why"],
+            "properties": {
+              "at": { "$ref": "#/$defs/lines" },
+              "why": { "enum": ["loop", "handler", "match", "nested", "operand", "part", "exit"] }
+            }
+          }
+        }
       }
     },
     "publicName": {

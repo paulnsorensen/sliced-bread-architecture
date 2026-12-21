@@ -1,6 +1,6 @@
 # Names as navigation cues in code
 
-A developer decides which file to open mostly from names, and names often mislead. In one lab study, 40 of 48 tasks began with a text search for a name. In another study, over 50 percent of navigation choices gave less value than the developer predicted. The results come from the research report on code file structure views ([[sources/research-report-code-file-structure-views]], 2026-12-07).[^report]
+A developer decides which file to open mostly from names, and a name can mislead. In one lab study, 40 of 48 tasks began with a text search for a name. In another study, 10 developers debugged one program, and 63 of their 179 navigations to a method gave less value than they expected. The results come from the research report on code file structure views ([[sources/research-report-code-file-structure-views]], 2026-12-07).[^report]
 
 ## How a developer decides which file to open
 
@@ -12,7 +12,7 @@ Sillito, Murphy, and De Volder (2006) list 44 kinds of question that developers 
 
 In the Ko study, half of the developers on one task opened the class `PencilPaint` first. The relevant file was "the generically named `PaintWindow`". Abbreviated file names with a shared prefix cost each developer about 5 minutes in the editor tabs and the tree.
 
-Piorkowski and others (2016) compared what developers expected from a navigation step with what they got. "Over 50% of developers' navigation choices produced less value than they had predicted and nearly 40% cost more than they had predicted." Developers predicted value almost only from the words in names, mostly method names. The study names three failures of a name as a cue: the name promises what the code does not hold, the name uses a different word from the developer, and the name answers a different question.
+Piorkowski and others (2016) compared what developers expected from a navigation step with what they got. Ten professional developers at Oracle each debugged one bug in jEdit for 20 minutes. The code base was new to them. The study analyzed 179 navigations, and it defined the destination of a navigation as a method in the editor. The expected value and the actual value came from an interview after the session. In 63 of the 179 navigations (about 35 percent), the developer got less value than expected. In 28 more navigations, the developer expected no value and got none. The paper adds the two groups: about 51 percent of navigations "ended in some degree of disappointment", and the abstract gives this as "over 50%". Developers reported a higher cost than expected in 66 of the 179 navigations (36.9 percent). Developers predicted value almost only from the words in names, mostly method names. These shares come from one debugging task and are not a failure rate for file names. The study names three failures of a name as a cue: the name promises what the code does not hold, the name uses a different word from the developer, and the name answers a different question.
 
 ## Full words in names
 
@@ -20,7 +20,7 @@ Hofmeister, Siegmund, and Holt (2017) tested 72 professional developers. Identif
 
 ## Use of the naming results for a Crumb file view
 
-The naming results support two rules for a file view. First, show the file names and the names inside each file, because that is the order in which a developer reads. Second, put a short statement of purpose beside each file name, because the name alone fails often. No retrieved study measured the second rule with human readers; it is an inference from the failure rates.
+The naming results support two rules for a file view. First, show the file names and the names inside each file, because that is the order in which a developer reads. Second, put a short statement of purpose beside each file name, because a name alone can mislead. No retrieved study measured the second rule with human readers. It is an inference from one example of a misleading file name (Ko 2006) and from the Piorkowski results for navigation to methods.
 
 Sources: <https://faculty.washington.edu/ajko/papers/Ko2006SeekRelateCollect.pdf>, <https://www.cs.ubc.ca/~murphy/papers/other/asking-answering-fse06.pdf>, <http://web0.cs.memphis.edu/~sdf/publications/Piorkowski_et_al_FSE_2016.pdf>, <https://www.infosun.fim.uni-passau.de/publications/docs/HoSeHo17.pdf>.
 
@@ -28,4 +28,4 @@ Related: [[research/code-structure-views/code-structure-views]].
 
 [^report]: See [[sources/research-report-code-file-structure-views]], evidence rows 3–10 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `code-file-structure-comprehension-maps` · Updated: 2026-12-12_
+_Source: briesearch run `code-file-structure-comprehension-maps`; primary-source check of 2026-12-20, see [[sources/research-check-cognition-claims]] · Updated: 2026-12-20 · Supersedes: "over 50 percent of navigation choices gave less value than the developer predicted" as a rate for file names · 2026-12-20_

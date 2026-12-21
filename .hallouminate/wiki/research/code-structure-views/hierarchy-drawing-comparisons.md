@@ -1,6 +1,6 @@
 # Hierarchy drawing comparisons: indented list, treemap, icicle, sunburst
 
-In Kobsa’s comparison, no tree visualization beat the indented list of a file explorer. The treemap was the slowest form in two studies. A tree with the root at the top was read faster than a radial tree. The results come from the research report on code file structure views ([[sources/research-report-code-file-structure-views]], 2026-12-07).[^report]
+In Kobsa’s comparison, no tree visualization beat the indented list of a file explorer. The treemap was the slowest form in one experiment only. Barlow and Neville (2001) timed 15 coworkers on small drawings without text, and the treemap was the slowest of four drawings in four tasks. In Kobsa’s comparison, Treemap 3.2 and Windows Explorer had the shortest task times. A tree with the root at the top was read faster than a radial tree. The results come from the research report on code file structure views ([[sources/research-report-code-file-structure-views]], 2026-12-07).[^report]
 
 ## The indented file-explorer list as a baseline
 
@@ -22,10 +22,10 @@ Wettel, Lanza, and Robbes (2011) compared a city drawing of a codebase with Ecli
 
 ## Use of the hierarchy results for a Crumb file view
 
-The hierarchy results support an indented list with the root at the top for a view of folders, files, and classes. They do not support a space-filling drawing. The studies used small trees and generic tasks, and none tested an indented list with names and a text line beside each entry.
+The hierarchy results support an indented list with the root at the top for a view of folders, files, and classes. They show no benefit of a space-filling drawing over the list: in Kobsa’s study, Treemap 3.2 was as fast as Windows Explorer but did not surpass it. The tasks were generic, and no study tested an indented list with names and a text line beside each entry.
 
 Related: [[research/code-structure-views/code-structure-views]].
 
 [^report]: See [[sources/research-report-code-file-structure-views]], evidence rows 11–15 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `code-file-structure-comprehension-maps` · Updated: 2026-12-12_
+_Source: briesearch run `code-file-structure-comprehension-maps`; primary-source check of 2026-12-20, see [[sources/research-check-cognition-claims]] · Updated: 2026-12-20 · Supersedes: "The treemap was the slowest form in two studies" · 2026-12-20_

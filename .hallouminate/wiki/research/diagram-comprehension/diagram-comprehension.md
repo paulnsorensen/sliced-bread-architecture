@@ -14,14 +14,14 @@ The consequence for a diagram language: a board has no correct form without the 
 
 ## Measured results that apply to a boxes-and-arrows diagram
 
-Six results from the report on human graphical comprehension apply to a boxes-and-arrows diagram:
+Six results from the report on human graphical comprehension bear on a boxes-and-arrows diagram. Item 5 is a heuristic from studies of learning, not a result measured on diagrams:
 
-1. **Size.** Understanding falls as the element count grows; one estimate for 20 to 60 UML elements was only half the questions answered correctly. See [[research/diagram-comprehension/diagram-size-limits]].
+1. **Size.** In one study of UML diagrams, the mean score fell as the element count grew (r = -0.423). Its fit gives about 6.4 to 6.9 of 10 questions correct for 20 to 60 elements. No size number is a tested limit. See [[research/diagram-comprehension/diagram-size-limits]].
 2. **Paths.** Each crossing on a path costs about 0.65 seconds and each 100 degrees of bend costs about 1.7 seconds. See [[research/diagram-comprehension/edge-routing-and-path-reading]].
 3. **Grouping.** Enclosure can outweigh proximity, but overlays can reduce accuracy on path tasks. See [[research/diagram-comprehension/grouping-by-enclosure]].
 4. **Comparison.** Two drawings side by side load the reader's memory; an explicit mark for the difference moves the work off the reader. See [[research/diagram-comprehension/visual-comparison-of-versions]].
-5. **Text near the mark.** Mayer and Fiorella (2014, abstract read) report median effect sizes from learning studies: words next to the matching picture part, 1.10 (22 of 22 tests); removal of extra material, 0.86 (23 of 23); cues that show the organization, 0.41 (24 of 28).
-6. **Layout and skill.** Störrle (2011) measured about 7 percent more correct answers with a good UML layout and about 14 percent with more skill. "The effect of experience appears to be twice as big as the effect of layout quality."
+5. **Text near the mark (a heuristic, not a result measured on diagrams).** Mayer and Fiorella (2014, abstract read) report median effect sizes for how deeply people learn from a multimedia message, which is a message in words and pictures: words near the matching picture part, 1.10 (22 of 22 experimental tests); removal of extra material, 0.86 (23 of 23); cues that show the organization, 0.41 (24 of 28). The abstract does not name the learners, the materials, or the tests. It mentions no boxes-and-arrows diagram and no skilled reader. Use the three principles as design heuristics for labels and marks. Do not use the numbers as the size of an effect on a diagram reader.
+6. **Layout and experience.** Störrle (2011) gave 77 students paper questionnaires with ten questions for each UML diagram. The mean count of correct answers was 6.35 of 10 with a bad layout and 6.76 with a good layout. That gain is about 0.4 questions, or about 7 percent in relative terms. MSc students scored about 14 percent higher than first-year BSc students (6.76 against 5.94 with a bad layout). The paper says that "the effect of experience appears to be twice as big as the effect of layout quality". It also says that its advanced students "did actually not satisfy the definition of an expert".
 
 ## Visual encoding: position first, one unique feature for pop-out
 
@@ -35,7 +35,7 @@ Green and Petre (1996) name two properties that matter for a diagram language. A
 
 - Purchase (1997) found the total count of crossings most important. Ware (2002) found that only crossings on the path matter.
 - Petre measured text as faster. Jolak (2020, 240 students) measured better recall of design details with a graphic.
-- Störrle found a notable effect of layout. Earlier studies of one layout criterion at a time found very small effects.
+- Störrle found an effect of a compound layout on correct answers (6.76 against 6.35 of 10) and called it notable. Earlier studies of one layout criterion at a time found very small effects.
 
 ## Gaps in the diagram comprehension evidence
 
@@ -43,4 +43,4 @@ No retrieved study covers flow direction (top to bottom or left to right), label
 
 [^report]: See [[sources/research-report-human-graphical-comprehension]], evidence rows 1–28 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `human-diagram-comprehension-perception-studies` · Updated: 2026-12-12_
+_Source: briesearch run `human-diagram-comprehension-perception-studies`; primary-source check of 2026-12-20, see [[sources/research-check-cognition-claims]] · Updated: 2026-12-20 · Supersedes: "only half the questions answered correctly", the effect sizes of Mayer and Fiorella as results for a diagram, "about 14 percent with more skill" · 2026-12-20_

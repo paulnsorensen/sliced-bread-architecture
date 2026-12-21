@@ -35,7 +35,15 @@ MODEL_MARKS = {
 ENTRY_DECORATOR = re.compile(r"\.(command|tool|get|post|put|delete|route|callback)\b")
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
 FORMAT = "crumb-graph/1"
-VERSION = "0.1"
+VERSION = "0.3"
+SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+EXITS: dict[type, str] = {ast.Return: "return", ast.Raise: "raise", ast.Continue: "continue", ast.Break: "break"}
+# Why the conditions of a line can be incomplete. The order is the order of the language.
+UNREAD = ("loop", "handler", "match", "nested", "operand", "part", "exit")
+LINE_END = re.compile(r"\r\n|\r|\n")
+# What a line can hold before and after one branch of a conditional expression and still hold only the branch.
+BEFORE_BRANCH = re.compile(r"(?:[\s(\[{]|\belse\b)*")
+AFTER_BRANCH = re.compile(r"[\s)\]},]*(?:#.*)?")
 
 
 def git(repo: Path, *args: str) -> bytes:
@@ -66,6 +74,7 @@ class Def:
     model: str | None = None
     fields: dict[str, str] = field(default_factory=dict)
     names: list[tuple[str, int, bool]] = field(default_factory=list)
+    flow: dict | None = None
 
 
 @dataclass
@@ -171,7 +180,229 @@ def model_kind(node: ast.ClassDef) -> str | None:
     return None
 
 
-def make_def(node: ast.AST, qual: str, kind: str) -> Def:
+def first_line(node: ast.stmt) -> int:
+    decorators = getattr(node, "decorator_list", [])
+    return min([node.lineno, *(d.lineno for d in decorators)])
+
+
+def lines_of(stmts: list[ast.stmt]) -> list[int] | None:
+    if not stmts:
+        return None
+    return [first_line(stmts[0]), stmts[-1].end_lineno or stmts[-1].lineno]
+
+
+def branch_lines(branch: ast.expr, rows: list[str]) -> tuple[list[int] | None, list[int]]:
+    """The lines on which one branch of a conditional expression is the only code, and the lines that also hold other code."""
+    first, last = branch.lineno, branch.end_lineno or branch.lineno
+    shared: list[int] = []
+    # The column offsets count UTF-8 bytes, so the cut is made in the encoded line.
+    before = rows[first - 1].encode()[: branch.col_offset].decode(errors="replace")
+    after = rows[last - 1].encode()[branch.end_col_offset :].decode(errors="replace")
+    if not BEFORE_BRANCH.fullmatch(before):
+        shared.append(first)
+        first += 1
+    if not AFTER_BRANCH.fullmatch(after):
+        shared.append(last)
+        last -= 1
+    return ([first, last] if first <= last else None), shared
+
+
+def leaves_loop(body: list[ast.stmt]) -> bool:
+    """True when the body of a loop holds a `return`, a `raise`, or a `break` that belongs to this loop."""
+    todo: list[tuple[ast.AST, bool]] = [(stmt, True) for stmt in body]
+    while todo:
+        node, own = todo.pop()
+        if isinstance(node, (ast.Return, ast.Raise)) or (own and isinstance(node, ast.Break)):
+            return True
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+            # A `break` in the body of a nested loop ends that loop. A `break` in its `else` part ends this loop.
+            todo += [(stmt, False) for stmt in node.body] + [(stmt, own) for stmt in node.orelse]
+        elif not isinstance(node, SCOPES):
+            todo += [(child, own) for child in ast.iter_child_nodes(node)]
+    return False
+
+
+def merge_marks(marks: list[tuple[str, int, int]]) -> list[dict]:
+    """Join the ranges that have the same word and touch or overlap. Sort them by first line."""
+    out: list[dict] = []
+    for why in UNREAD:
+        open_range: dict | None = None
+        for first, last in sorted((a, b) for word, a, b in marks if word == why):
+            if open_range is not None and first <= open_range["at"][1] + 1:
+                open_range["at"][1] = max(open_range["at"][1], last)
+            else:
+                open_range = {"at": [first, last], "why": why}
+                out.append(open_range)
+    return sorted(out, key=lambda item: (item["at"][0], UNREAD.index(item["why"])))
+
+
+def read_flow(func: ast.FunctionDef | ast.AsyncFunctionDef, rows: list[str]) -> dict:
+    """The conditions inside one function, and the names and lines that a reader needs to follow them."""
+    decisions: list[dict] = []
+    assigns: list[dict] = []
+    spans: list[list[int]] = []
+    rebinds: set[str] = set()
+    marks: list[tuple[str, int, int]] = []
+    params = func.args
+    for arg in [*params.posonlyargs, *params.args, *params.kwonlyargs, params.vararg, params.kwarg]:
+        if arg is not None:
+            rebinds.add(arg.arg)
+
+    def mark(why: str, first: int, last: int) -> None:
+        if first <= last:
+            marks.append((why, first, last))
+
+    def ends_with_exit(block: list[ast.stmt]) -> bool:
+        return bool(block) and type(block[-1]) in EXITS
+
+    def mark_unread(node: ast.AST, owner: ast.stmt | None) -> None:
+        """Mark the lines that run or not for a reason that no decision states."""
+        last = getattr(node, "end_lineno", None) or getattr(node, "lineno", 0)
+        if isinstance(node, (ast.For, ast.AsyncFor)):
+            mark("loop", first_line(node.body[0]), last)
+        elif isinstance(node, (ast.Try, ast.TryStar)):
+            for handler in node.handlers:
+                mark("handler", handler.lineno, handler.end_lineno or handler.lineno)
+            if node.orelse:
+                mark("handler", first_line(node.orelse[0]), node.orelse[-1].end_lineno or last)
+        elif isinstance(node, ast.Match):
+            mark("match", (node.subject.end_lineno or node.lineno) + 1, last)
+        elif isinstance(node, (ast.BoolOp, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            mark("operand", node.lineno + 1, last)
+        elif isinstance(node, ast.While) and node.orelse and leaves_loop(node.body):
+            # The `else` part runs only when the condition is false. This loop can end before that.
+            mark("exit", first_line(node.orelse[0]), node.orelse[-1].end_lineno or last)
+        # An exit inside the block of another statement decides the lines after that statement.
+        # `rest` states only the lines of the same block.
+        leaves = isinstance(node, ast.If) and (ends_with_exit(node.body) or ends_with_exit(node.orelse))
+        if type(node) in EXITS:
+            ends_branch = isinstance(owner, ast.If) and (
+                node is owner.body[-1] or (bool(owner.orelse) and node is owner.orelse[-1])
+            )
+            leaves = not ends_branch
+        if leaves and owner is not None:
+            mark("exit", (owner.end_lineno or owner.lineno) + 1, func.end_lineno or func.lineno)
+
+    def bind(target: ast.AST) -> None:
+        for n in ast.walk(target):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+                rebinds.add(n.id)
+
+    def note(stmt: ast.stmt) -> None:
+        place = [first_line(stmt), stmt.end_lineno or stmt.lineno]
+        if isinstance(stmt, ast.Assign):
+            if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                assigns.append({"name": stmt.targets[0].id, "at": place})
+            else:
+                for target in stmt.targets:
+                    bind(target)
+        elif isinstance(stmt, ast.AnnAssign):
+            if stmt.value is not None and isinstance(stmt.target, ast.Name):
+                assigns.append({"name": stmt.target.id, "at": place})
+        elif isinstance(stmt, (ast.AugAssign, ast.For, ast.AsyncFor)):
+            bind(stmt.target)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                if item.optional_vars is not None:
+                    bind(item.optional_vars)
+        elif isinstance(stmt, ast.Delete):
+            for target in stmt.targets:
+                bind(target)
+        elif isinstance(stmt, (ast.Global, ast.Nonlocal)):
+            rebinds.update(stmt.names)
+        elif isinstance(stmt, getattr(ast, "TypeAlias", ())):
+            # A `type` statement binds its name. Python has it from 3.12.
+            bind(stmt.name)
+        elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            for alias in stmt.names:
+                if alias.name != "*":
+                    whole = alias.name.split(".")[0] if isinstance(stmt, ast.Import) else alias.name
+                    rebinds.add(alias.asname or whole)
+        if not (hasattr(stmt, "body") or isinstance(stmt, ast.Match)) and place[1] > place[0]:
+            spans.append(place)
+
+    def decide(node: ast.If | ast.While | ast.IfExp, after: list[ast.stmt]) -> None:
+        test = node.test
+        reads = {n.id for n in ast.walk(test) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        decision: dict = {
+            "kind": "expr" if isinstance(node, ast.IfExp) else "while" if isinstance(node, ast.While) else "if",
+            "at": [test.lineno, test.end_lineno or test.lineno],
+            "test": ast.unparse(test),
+            "reads": sorted(reads),
+        }
+        if isinstance(node, ast.IfExp):
+            for key, branch in (("yes", node.body), ("no", node.orelse)):
+                decision[key], shared = branch_lines(branch, rows)
+                for line in shared:
+                    # The condition decides one part of this line, and no decision states that part.
+                    # A line of the condition needs no mark. The answer for it is the condition.
+                    if not decision["at"][0] <= line <= decision["at"][1]:
+                        mark("part", line, line)
+        else:
+            decision["yes"] = lines_of(node.body)
+            decision["no"] = lines_of(node.orelse)
+        exit_yes = exit_no = rest = None
+        if isinstance(node, ast.If):
+            exit_yes = EXITS.get(type(node.body[-1]))
+            exit_no = EXITS.get(type(node.orelse[-1])) if node.orelse else None
+            if (exit_yes or exit_no) and after:
+                rest = lines_of(after)
+        decision["exit"] = exit_yes
+        decision["exitNo"] = exit_no
+        decision["rest"] = rest
+        decisions.append(decision)
+
+    def visit(node: ast.AST, after: list[ast.stmt], owner: ast.stmt | None) -> None:
+        """Read one node. `owner` is the statement that owns the block around it, or None for the function."""
+        if isinstance(node, SCOPES):
+            if not isinstance(node, ast.Lambda):
+                rebinds.add(node.name)
+            # A nested scope can bind a name of this definition. A `nonlocal` statement inside it does that.
+            # So does `:=` in a decorator, a default, a base or an annotation, because they run in this definition.
+            # The reader takes each `:=` inside the nested scope. It can list a name that only the nested scope binds.
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.Nonlocal):
+                    rebinds.update(inner.names)
+                elif isinstance(inner, ast.NamedExpr):
+                    bind(inner.target)
+            mark("nested", first_line(node), node.end_lineno or node.lineno)  # type: ignore[arg-type]
+            return
+        if isinstance(node, ast.stmt):
+            note(node)
+        elif isinstance(node, ast.NamedExpr):
+            bind(node.target)
+        elif isinstance(node, ast.comprehension):
+            bind(node.target)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            rebinds.add(node.name)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            rebinds.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            rebinds.add(node.rest)
+        mark_unread(node, owner)
+        if isinstance(node, (ast.If, ast.While, ast.IfExp)):
+            decide(node, after)
+        inner = node if isinstance(node, ast.stmt) else owner
+        for _, value in ast.iter_fields(node):
+            if isinstance(value, ast.AST):
+                visit(value, [], inner)
+            elif isinstance(value, list):
+                for i, item in enumerate(value):
+                    if isinstance(item, ast.AST):
+                        visit(item, value[i + 1 :] if isinstance(item, ast.stmt) else [], inner)
+
+    for i, stmt in enumerate(func.body):
+        visit(stmt, func.body[i + 1 :], None)
+    return {
+        "decisions": decisions,
+        "assigns": assigns,
+        "rebinds": sorted(rebinds),
+        "spans": spans,
+        "unread": merge_marks(marks),
+    }
+
+
+def make_def(node: ast.AST, qual: str, kind: str, rows: list[str]) -> Def:
     assert isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
     decorators = [ast.unparse(d) for d in node.decorator_list]
     start = min([node.lineno] + [d.lineno for d in node.decorator_list])
@@ -206,6 +437,8 @@ def make_def(node: ast.AST, qual: str, kind: str) -> Def:
         decorators=decorators,
         names=names.out,
     )
+    if not isinstance(node, ast.ClassDef):
+        out.flow = read_flow(node, rows)
     if isinstance(node, ast.ClassDef):
         out.model = model_kind(node)
         for stmt in own:
@@ -226,15 +459,16 @@ def parse_source(path: str, module: str, text: str, internal: set[str]) -> Sourc
         src.error = f"line {exc.lineno}: {exc.msg}"
         return src
     src.doc = (ast.get_docstring(tree) or "").strip().split("\n")[0]
+    rows = LINE_END.split(text)
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            src.defs[node.name] = make_def(node, node.name, "function")
+            src.defs[node.name] = make_def(node, node.name, "function", rows)
         elif isinstance(node, ast.ClassDef):
-            src.defs[node.name] = make_def(node, node.name, "class")
+            src.defs[node.name] = make_def(node, node.name, "class", rows)
             for child in node.body:
                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     qual = f"{node.name}.{child.name}"
-                    src.defs[qual] = make_def(child, qual, "method")
+                    src.defs[qual] = make_def(child, qual, "method", rows)
         elif isinstance(node, ast.Assign):
             for target in node.targets:
                 if isinstance(target, ast.Name) and target.id == "__all__":
@@ -599,6 +833,8 @@ def build(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
                     record["fields"] = delta
             if da and any(ENTRY_DECORATOR.search(x) for x in da.decorators):
                 record["entry"] = True
+            if da and da.flow is not None and not entry["test"]:
+                record["flow"] = da.flow
             defs.append(record)
             if change == "removed":
                 gone[qual].append(record)
@@ -804,7 +1040,14 @@ def build(args: argparse.Namespace) -> tuple[dict, dict, list[str]]:
         "rest": rest,
         "notes": notes,
     }
-    evidence = {"format": "crumb-evidence/1", "base": base, "head": head, "hunks": hunks}
+    bodies: dict[str, dict] = {}
+    for d in defs:
+        if "flow" in d:
+            place = d["h"]
+            text = after.text[args.strip + d["path"] if strip else d["path"]]
+            rows = LINE_END.split(text)
+            bodies[d["id"]] = {"line": place["line"], "text": rows[place["line"] - 1 : place["end"]]}
+    evidence = {"format": "crumb-evidence/1", "base": base, "head": head, "hunks": hunks, "bodies": bodies}
     return graph, evidence, errors
 
 

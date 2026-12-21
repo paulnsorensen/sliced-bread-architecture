@@ -16,7 +16,7 @@ LaToza, Venolia, and DeLine (2006) surveyed developers at Microsoft. 66 percent 
 
 Aider's repository map lists each file, then its key classes and functions with their signature lines. Aider ranks files with "a graph ranking algorithm, computed on a graph where each source file is a node and edges connect files which have dependencies", and cuts the map to a token budget. The map "only includes the most important identifiers, the ones which are most often referenced by other portions of the code".
 
-The Agentless tool (Xia 2024) first shows a plain file tree, then a skeleton of each chosen file: class and function headers, class fields, and comments. In its ablation on 300 issues, the skeleton found the correct element in 58.33 percent of issues against 53.67 percent for the complete file, at 0.02 dollars against 0.15. RepoGraph (Ouyang 2024) shows the opposite risk: a flattened 2-hop graph gave a resolve rate of 26.00 percent, "even lower than the original baseline".
+The Agentless tool (Xia 2024) first shows a plain file tree, then a skeleton of each chosen file: class and function headers, class fields, and comments. In its ablation on 300 issues, the skeleton found the correct element in 58.33 percent of issues against 53.67 percent for the complete file, at 0.02 dollars against 0.15. RepoGraph (Ouyang 2024) gives one case where added context lowered the score. In its main test on SWE-bench-Lite, the graph raised the resolve rate of all four tools. The paper then tested four ways to add an extract of the graph to the prompts of Agentless. Agentless alone resolved 27.33 percent of the issues. A flattened 2-hop extract, 10,505 tokens on average, gave 26.00 percent, "even lower than the original baseline". The other three extracts were smaller, 718 to 2,311 tokens on average, and gave 28.33 to 29.67 percent. The paper says that a summary of the extract "alleviates context length constraints and enhances information organization". Its test does not separate the two causes, and the smallest extract did not score highest.
 
 ## Filters and folds for a tree
 
@@ -32,4 +32,4 @@ Related: [[research/code-structure-views/code-structure-views]].
 
 [^report]: See [[sources/research-report-code-file-structure-views]], evidence rows 17–28 in the original report. The suggestions for Crumb are hypotheses, not measured results for Crumb.
 
-_Source: briesearch run `code-file-structure-comprehension-maps` · Updated: 2026-12-12_
+_Source: briesearch run `code-file-structure-comprehension-maps`; primary-source check of 2026-12-20, see [[sources/research-check-cognition-claims]] · Updated: 2026-12-20 · Supersedes: "RepoGraph (Ouyang 2024) shows the opposite risk" · 2026-12-20_

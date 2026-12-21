@@ -58,11 +58,16 @@ function section(id, made = html) {
 
 // The text of a part of the page, without tags, entities and the line breaks between blocks.
 const ENTITY = { lt: '<', gt: '>', quot: '"', '#39': "'", '#61': '=', amp: '&' }
+// Removing one tag can join the two halves of another, so the tags go until none is left.
+function untagged(part) {
+  const less = part.replace(/<[^>]+>/g, '')
+  return less === part ? part : untagged(less)
+}
 const text = (part) =>
-  part
-    .replace(/\n/g, '')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&(lt|gt|quot|#39|#61|amp);/g, (_, name) => ENTITY[name])
+  untagged(part.replace(/\n/g, '')).replace(
+    /&(lt|gt|quot|#39|#61|amp);/g,
+    (_, name) => ENTITY[name],
+  )
 // A part without its folded parts, and the folded part that holds some words.
 const FOLD = /<details[\s\S]*?<\/details>/g
 const unfolded = (part) => part.replace(FOLD, '')
@@ -781,8 +786,7 @@ test('the models leave out the test group and do not call the fields of a moved 
   })
   assert.equal(
     text(section('models', page({ graph: bare }))),
-    'ModelsFrom the code Changed definitions outside the test group.' +
-      'Crumb lists no field for these definitions.',
+    'ModelsFrom the code Changed definitions outside the test group.Crumb lists no field for these definitions.',
   )
 })
 

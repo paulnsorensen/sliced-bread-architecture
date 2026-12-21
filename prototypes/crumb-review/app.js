@@ -105,7 +105,7 @@
   const caseBy = new Map(D.cases.map((c) => [c.id, c]))
   // The language owns the vocabulary and the questions about the graph.
   const { MINOR, COVER, CHANGE } = Crumb
-  const { stepDefs, reach, cover, depth } = Q
+  const { stepDefs, cover, depth } = Q
   const lines = (d) => d.added + d.removed
   const covered = group(src, cover)
   const unexplained = (covered.get('none') || []).sort((a, b) => lines(b) - lines(a))

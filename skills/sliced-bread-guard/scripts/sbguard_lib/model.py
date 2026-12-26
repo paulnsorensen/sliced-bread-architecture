@@ -57,6 +57,9 @@ class PythonPolicy:
     external: tuple[str, ...]
     limits: dict[str, int]
     review: dict[str, tuple[str, ...]]
+    test_roots: tuple[str, ...]
+    reference_files: tuple[str, ...]
+    host_imports: frozenset[tuple[str, str]]
 
 
 @dataclass
@@ -173,10 +176,44 @@ def load(root: Path) -> SliceMap:
     return parse(data)
 
 
-def _python(raw: dict, nodes: list[Node]) -> PythonPolicy:
+def _inventory_paths(raw: dict, root: str, nodes: list[Node], patterns: tuple[str, ...]):
+    tests = _strings(raw.get('test_roots', []), 'test_roots')
+    for path in tests:
+        _repo_path(path, 'test_roots')
+        if _under(path, root) or _under(root, path):
+            raise ConfigError(f'test_roots: {path} overlaps source_root')
+    references = _strings(raw.get('reference_files', []), 'reference_files')
+    owned = {p for node in nodes for p in node.paths}
+    for path in references:
+        _repo_path(path, 'reference_files')
+        if (not path.endswith('.py') or path in owned or _under(path, root)
+                or any(_under(path, t) for t in tests) or re.match(glob_regex(patterns), path)
+                or all(part.isidentifier() for part in path[:-3].split('/'))):
+            raise ConfigError(f'reference_files: {path} must be a non-importable .py snapshot outside code and tests')
+    return tests, references
+
+
+def _host_imports(raw: object, nodes: list[Node], patterns: tuple[str, ...]) -> frozenset[tuple[str, str]]:
+    if not isinstance(raw, dict):
+        raise ConfigError('[python.host_imports]: expected a table')
+    overlays = {p for n in nodes if n.kind == 'spine' and n.role == 'overlay' for p in n.paths}
+    bindings = set()
+    for path, entries in raw.items():
+        if path not in overlays or re.match(glob_regex(patterns), path):
+            raise ConfigError(f'host_imports: {path} must belong to a non-test overlay spine')
+        for entry in _strings(entries, f'host_imports: {path}', allow_empty=False):
+            module, _, member = entry.partition(':')
+            if not module.startswith('.') or not module[1:].isidentifier() or not member.isidentifier():
+                raise ConfigError(f'host_imports: {entry} must be .sibling:Name')
+            bindings.add((path, entry))
+    return frozenset(bindings)
+
+
+def _python(raw: dict, nodes: list[Node], patterns: tuple[str, ...]) -> PythonPolicy:
     fields = {'source_root', 'composition_roots', 'external', 'review'}
-    _check_keys(raw, fields | {'limits'}, fields, '[python]')
+    _check_keys(raw, fields | {'limits', 'test_roots', 'reference_files', 'host_imports'}, fields, '[python]')
     root = _repo_path(raw['source_root'], 'source_root')
+    tests, references = _inventory_paths(raw, root, nodes, patterns)
     roots = _strings(raw['composition_roots'], 'composition_roots')
     external = _strings(raw['external'], 'external')
     if not all(name.isidentifier() for name in external):
@@ -202,7 +239,8 @@ def _python(raw: dict, nodes: list[Node]) -> PythonPolicy:
     eligible = {p for n in nodes if n.role in ('entrypoint', 'composition') for p in n.paths}
     if not set(roots) <= eligible:
         raise ConfigError('composition_roots must be owned entrypoint or composition files')
-    return PythonPolicy(root, roots, external, limits, review)
+    hosts = _host_imports(raw.get('host_imports', {}), nodes, patterns)
+    return PythonPolicy(root, roots, external, limits, review, tests, references, hosts)
 
 
 def parse(data: dict) -> SliceMap:
@@ -300,13 +338,14 @@ def parse(data: dict) -> SliceMap:
             raise ConfigError(f'{where}: rule {raw["rule"]!r} cannot be suppressed')
         suppressions.append(Suppression(raw['rule'], raw['from'], raw['to'], raw['reason']))
 
+    patterns = _strings(policy['test_patterns'], '[policy] test_patterns', allow_empty=False)
     return SliceMap(
         nodes=nodes,
-        test_patterns=_strings(policy['test_patterns'], '[policy] test_patterns', allow_empty=False),
+        test_patterns=patterns,
         ignore=_strings(policy.get('ignore', []), '[policy] ignore'),
         tsconfig=tsconfig,
         suppressions=suppressions,
-        python=_python(data['python'], nodes) if python else None,
+        python=_python(data['python'], nodes, patterns) if python else None,
     )
 
 
@@ -325,7 +364,7 @@ def dump(data: dict) -> str:
     if 'python' in data:
         lines += ['', '[python]']
         lines += [f'{k} = {value(v)}' for k, v in data['python'].items() if not isinstance(v, dict)]
-        for key in ('limits', 'review'):
+        for key in ('limits', 'review', 'host_imports'):
             lines += ['', f'[python.{key}]']
             lines += [f'{value(k)} = {value(v)}' for k, v in data['python'].get(key, {}).items()]
     for table in ('slice', 'spine', 'suppress'):

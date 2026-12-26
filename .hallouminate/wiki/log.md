@@ -30,3 +30,5 @@ Append-only journal of wiki-ingest decisions. Never a routing target.
 - 2026-12-26 · 592fd3fe5f43d98b · merged · architecture/sliced-bread-guard.md · vendored Python guard, exact roles and install order
 
 - 2026-12-26 · c8ebf391b4794042 · merged · architecture/depth-ratchet.md · Python depth keys and trusted-base ratchet
+
+- 2026-12-26 · 835ee9b1e6aa536b · merged · architecture/sliced-bread-guard.md · distinguish executable spines, exact raw snapshots and pytest import roots

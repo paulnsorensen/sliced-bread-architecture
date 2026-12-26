@@ -60,6 +60,7 @@ class Analysis:
     findings: dict[gate.Identity, int] = field(default_factory=dict)
     edges: dict[Location, int] = field(default_factory=dict)
     used: set[Location] = field(default_factory=set)
+    used_host_imports: set[Location] = field(default_factory=set)
     references: dict[ast.AST, Location] = field(default_factory=dict)
     advice: list[tuple[str, str, int, str]] = field(default_factory=list)
 
@@ -112,6 +113,37 @@ def _reviews(root: Path, result: Analysis) -> None:
                 result.flag('SB-09', path, f'applyTo misses {p}', line)
 
 
+def _module_name(path: str) -> str:
+    parts = path.removesuffix('.py').split('/')
+    if parts[-1] == '__init__':
+        parts.pop()
+    return '.'.join(parts) if all(part.isidentifier() for part in parts) else ''
+
+
+def _register(result: Analysis, module: Module, name: str) -> None:
+    other = result.modules.setdefault(name, module)
+    if other is not module:
+        result.flag('SB-04', module.path, f'ambiguous module: {name} also maps to {other.path}')
+
+
+def _test_aliases(result: Analysis) -> None:
+    for directory in result.policy.test_roots:
+        prefix = directory + '/'
+        found = False
+        for path, module in result.files.items():
+            if not path.startswith(prefix):
+                continue
+            if not module.test:
+                result.flag('SB-04', path, 'non-test under test root')
+                continue
+            name = _module_name(path.removeprefix(prefix))
+            if name:
+                _register(result, module, name)
+                found = True
+        if not found:
+            result.flag('SB-04', directory, 'test root has no importable tests')
+
+
 def inventory(root: Path, model: SliceMap, files: list[str]) -> Analysis:
     policy = model.python
     assert policy is not None
@@ -120,29 +152,34 @@ def inventory(root: Path, model: SliceMap, files: list[str]) -> Analysis:
     vendor.update(f'{VENDOR_DIR}/sbguard_lib/{p.name}' for p in Path(__file__).parent.glob('*.py'))
     actual = {p for p in files if p.endswith('.py')} - vendor
     declared = {p: n for n in model.nodes for p in n.paths}
-    for path in sorted(actual - declared.keys()):
+    references = set(policy.reference_files)
+    expected = declared.keys() | references
+    for path in sorted(actual - expected):
         result.flag('SB-04', path, 'unmapped')
-    for path in sorted(declared.keys() - actual):
+    for path in sorted(expected - actual):
         result.flag('SB-04', path, 'missing owned file')
     prefix = policy.source_root + '/'
-    for path in sorted(actual & declared.keys()):
-        owner = declared[path]
-        test = model.is_test(path)
+    for path in sorted(actual & expected):
         if (root / path).resolve() != root / path or not (root / path).is_file():
             result.flag('SB-04', path, 'symlink or non-file')
             continue
+        if path in references:
+            continue
+        owner = declared[path]
+        test = model.is_test(path)
         if test and (path in owner.crust or path in policy.composition_roots or path.startswith(prefix)):
             result.flag('SB-04', path, 'production classified as test')
         if not test and owner.kind != 'spine' and not path.startswith(prefix):
             result.flag('SB-04', path, 'slice outside source_root')
-        parts = path.removeprefix(prefix).removesuffix('.py').split('/')
-        if parts[-1] == '__init__':
-            parts.pop()
-        name = '.'.join(parts)
-        if name in result.modules or not parts or not all(p.isidentifier() for p in parts):
-            result.flag('SB-04', path, f'ambiguous or invalid module: {name}')
+        name = _module_name(path.removeprefix(prefix))
+        # Path-only spines are still analyzed, but cannot be import targets.
+        if not name and (test or owner.kind != 'spine' or path.startswith(prefix)):
+            result.flag('SB-04', path, 'invalid module path')
             continue
         module = _read(root, path, name, owner, test)
-        result.files[path] = result.modules[name] = module
+        result.files[path] = module
+        if name:
+            _register(result, module, name)
+    _test_aliases(result)
     _reviews(root, result)
     return result

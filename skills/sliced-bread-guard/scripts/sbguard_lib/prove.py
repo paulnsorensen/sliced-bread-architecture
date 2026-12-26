@@ -88,7 +88,7 @@ def _python_probes(root: Path, model: SliceMap, files: list[str]) -> tuple[list[
         if owner.role == 'adapter':
             seed('SB-11', src, 'import typing\nclass _Probe(typing.Protocol): ...')
         for dst in production:
-            if owner == dst.owner:
+            if not dst.name or owner == dst.owner:
                 continue
             statement = f'import {dst.name} as {PROBE}'
             if dst.owner.kind == 'slice' and dst not in seams:

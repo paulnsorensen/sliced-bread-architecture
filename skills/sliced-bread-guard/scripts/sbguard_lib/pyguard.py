@@ -19,6 +19,8 @@ def _render(root: Path, model: SliceMap) -> str:
     vendor = root / wire.VENDOR_DIR
     paths = [root / SLICES_FILE, root / wire.WORKFLOW, root / wire.HOOK,
              vendor / 'sbguard.py', vendor / 'review.md', *sorted(vendor.glob('sbguard_lib/*.py'))]
+    assert model.python is not None
+    paths.extend(root / path for path in model.python.reference_files)
     inputs = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
               for p in paths if p.is_file() and p.resolve() == p}
     owners = {p: n.name for n in model.nodes for p in n.paths}

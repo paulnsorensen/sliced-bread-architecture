@@ -419,3 +419,145 @@ class Consumer(unittest.TestCase):
 
     def test_no_generated_bytecode_in_consumer(self):
         self.assertNotIn('__pycache__', sh(self.root, 'git', 'ls-files').stdout)
+
+    def test_path_only_spines(self):
+        scripts = ['.agents/skills/poln8r-clip-to-zero/scripts/audit.py',
+                   'spikes/ableton-capability-spike/run_probe.py',
+                   'spikes/ableton-invariant-probe/run_probe.py']
+        self.append('slices.toml', '[[spine]]\nname = "tools"\nrole = "overlay"\n'
+                    f'paths = {json.dumps(scripts)}\nmay_depend_on = []')
+        for path in scripts:
+            (self.root / path).parent.mkdir(parents=True)
+            self.append(path, 'import sys')
+        self.command('generate')
+        self.check()
+        for path in scripts:
+            self.seed(path, 'import poln8r.cli', 'SB-02')
+        self.seed(scripts[0], 'from . import missing', 'SB-00')
+        self.append('spikes/ableton-capability-spike/extra.py', '')
+        self.assert_rule('SB-04')
+
+    def test_reference_files(self):
+        raw = '.cheese/research/algorhythm/roex-matchering-gap-survival/raw'
+        paths = [f'{raw}/matchering-{name}.py' for name in ('core', 'hyrax', 'setup')]
+        (self.root / raw).mkdir(parents=True)
+        for path in paths:
+            self.append(path, 'from .missing import reference')
+        self.replace('slices.toml', 'external = []', f'external = []\nreference_files = {json.dumps(paths)}')
+        self.command('generate')
+        self.check()
+        self.append(paths[0], '# new snapshot')
+        self.assert_rule('DRIFT')
+        self.command('generate')
+        self.append(f'{raw}/unowned.py', '')
+        self.assert_rule('SB-04')
+        (self.root / f'{raw}/unowned.py').unlink()
+        snapshot = self.root / paths[0]
+        snapshot.unlink()
+        self.assert_rule('SB-04')
+        snapshot.symlink_to(self.root / paths[1])
+        self.assert_rule('SB-04')
+
+    def test_reference_boundaries(self):
+        config = self.root / 'slices.toml'
+        original = config.read_text()
+        for path in ('src/poln8r/not-code.py', 'tests/not-code.py', 'misc/importable.py',
+                     'raw/*.py', '../raw/a-b.py', 'data/a-b.txt'):
+            with self.subTest(path=path):
+                config.write_text(original.replace('external = []', f'external = []\nreference_files = ["{path}"]'))
+                self.assertIn('reference_files', self.check(2)['error'])
+        config.write_text(original)
+        self.replace('slices.toml', 'external = []', 'external = []\nreference_files = ["raw/a-b.py"]')
+        self.append('slices.toml', '[[spine]]\nname = "data"\nrole = "overlay"\n'
+                    'paths = ["raw/a-b.py"]\nmay_depend_on = []')
+        self.assertIn('reference_files', self.check(2)['error'])
+
+    def test_pytest_roots(self):
+        paths = ['tests/fixtures/__init__.py', 'tests/fixtures/overlay_callbacks.py',
+                 'tests/acceptance/conftest.py', 'tests/acceptance/test_flow.py']
+        for path in paths:
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            self.append(path, 'helper = 1')
+        self.replace('slices.toml', '"tests/test_plan.py"', '"tests/test_plan.py", ' + json.dumps(paths)[1:-1])
+        self.replace('slices.toml', 'external = []', 'external = []\ntest_roots = ["tests", "tests/acceptance"]')
+        self.append('tests/test_plan.py', 'import fixtures.overlay_callbacks as cb\nassert cb.helper')
+        self.append('tests/acceptance/test_flow.py', 'from conftest import helper\nassert helper')
+        self.command('generate')
+        self.check()
+        self.seed(PLAN, 'from conftest import helper', 'SB-05')
+        self.seed(PLAN, 'import fixtures.overlay_callbacks', 'SB-05')
+        self.seed('tests/acceptance/test_flow.py', 'from conftest import missing', 'SB-00')
+        self.replace('slices.toml', '"tests/acceptance"]', '"tests/missing"]')
+        self.assert_rule('SB-04')
+        self.replace('slices.toml', '"tests/missing"]', '"tests/acceptance"]')
+        self.replace('slices.toml', '"tests/test_plan.py"', '"tests/test_plan.py", "tests/conftest.py"')
+        self.append('tests/conftest.py', 'helper = 2')
+        self.command('generate')
+        self.assert_rule('SB-04')
+
+    def test_test_root_boundaries(self):
+        self.replace('slices.toml', 'external = []', 'external = []\ntest_roots = ["src/tests"]')
+        self.assertIn('test_roots', self.check(2)['error'])
+        self.replace('slices.toml', '"src/tests"', '"support"')
+        self.replace('slices.toml', 'paths = ["src/poln8r/_overlay/__init__.py"]',
+                     'paths = ["src/poln8r/_overlay/__init__.py", "support/run.py"]')
+        (self.root / 'support').mkdir()
+        self.append('support/run.py', 'import sys')
+        self.command('generate')
+        self.assert_rule('SB-04')
+
+    def test_invalid_module_paths(self):
+        for path in ('tests/test_plan.py', 'src/poln8r/_overlay/__init__.py'):
+            invalid = path.replace('.py', '-invalid.py')
+            self.replace('slices.toml', path, invalid)
+            (self.root / path).rename(self.root / invalid)
+            self.command('generate')
+            self.assert_rule('SB-04')
+            self.replace('slices.toml', invalid, path)
+            (self.root / invalid).rename(self.root / path)
+
+    def test_host_imports(self):
+        song = 'src/poln8r/_overlay/song.py'
+        sibling = 'src/poln8r/_overlay/handler.py'
+        host = 'src/poln8r/_overlay/__init__.py'
+        self.replace('slices.toml', f'"{host}"', f'"{host}", "{song}"')
+        statement = 'from .handler import AbletonOSCHandler'
+        self.append(song, f'{statement}\nclass Song(AbletonOSCHandler): pass')
+        self.command('generate')
+        self.assert_rule('SB-00')
+        self.append('slices.toml', f'[python.host_imports]\n"{song}" = [".handler:AbletonOSCHandler"]')
+        self.command('generate')
+        self.check()
+        self.commit('review deployment binding')
+        self.assertIn('PROVED SB-06 ', self.command('prove'))
+        self.seed(song, 'from .handler import Another', 'SB-00')
+        self.seed(host, statement, 'SB-00')
+        self.seed(song, 'from poln8r._overlay.handler import AbletonOSCHandler', 'SB-00')
+        self.replace(song, statement, '')
+        self.assert_rule('SB-00')
+        self.replace(song, 'class Song', statement + '\nclass Song')
+        self.append(sibling, 'class AbletonOSCHandler: pass')
+        self.replace('slices.toml', f'"{host}"', f'"{host}", "{sibling}"')
+        self.command('generate')
+        self.assert_rule('SB-00')
+        self.replace('slices.toml', f'"{song}" = [', f'"{PLAN}" = [')
+        self.assertIn('host_imports', self.check(2)['error'])
+
+    def test_root_module_exports(self):
+        self.append(MIX, 'import hashlib, os\nfrom typing import Callable\nfrom pathlib import Path as File')
+        self.assertEqual(self.check()['slices']['mix']['M09.public_surface'], 0)
+        self.seed(SERVICE, 'from poln8r.mix import hashlib', 'SB-01')
+        self.seed(MIX, 'from typing import Any as Any', 'SB-08')
+        self.seed(MIX, 'def public(): pass', 'SB-08')
+        self.seed(MIX, 'class File: pass', 'SB-08')
+        self.replace(MIX, '__all__ = []', '__all__ = ["Callable", "File"]')
+        self.assertEqual(self.check()['slices']['mix']['M09.public_surface'], 2)
+        self.replace(MIX, '["Callable", "File"]', '["Callable", "File", "os"]')
+        self.assert_rule('SB-08')
+
+    def test_package_reexport(self):
+        self.append(SEAM, 'from ._plan import build')
+        self.replace(SEAM, '["plan"]', '["build", "plan"]')
+        self.check()
+        self.replace(SEAM, '["build", "plan"]', '["plan"]')
+        self.assert_rule('SB-08')

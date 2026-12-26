@@ -13,7 +13,8 @@ from .model import SliceMap
 from .pyproject import SCOPES, Analysis, Module, inventory, scope_nodes, shadowed
 
 
-def _bindings(module: Module) -> None:
+def _bindings(module: Module) -> set[str]:
+    required = set()
     nodes = list(scope_nodes(module.tree))
     unbound = {node.target for node in nodes if isinstance(node, ast.AnnAssign) and node.value is None}
     for node in nodes:
@@ -22,17 +23,23 @@ def _bindings(module: Module) -> None:
     for stmt in nodes:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             module.names[stmt.name] = stmt.lineno
+            required.add(stmt.name)
         elif isinstance(stmt, (ast.ImportFrom, ast.Import)):
             if isinstance(stmt, ast.ImportFrom) and stmt.module == '__future__':
                 continue
             for alias in stmt.names:
-                module.names[alias.asname or alias.name.split('.')[0]] = alias.lineno
+                name = alias.asname or alias.name.split('.')[0]
+                module.names[name] = alias.lineno
+                if module.path.endswith('/__init__.py') or alias.asname == alias.name:
+                    required.add(name)
         elif isinstance(stmt, ast.Name) and isinstance(stmt.ctx, ast.Store) and stmt not in unbound:
             module.names[stmt.id] = stmt.lineno
+            required.add(stmt.id)
+    return required
 
 
 def _surface(result: Analysis, module: Module) -> None:
-    _bindings(module)
+    required = _bindings(module)
     if module.path not in module.owner.crust:
         return
     declarations = [s for s in module.tree.body if isinstance(s, (ast.Assign, ast.AnnAssign))
@@ -49,7 +56,7 @@ def _surface(result: Analysis, module: Module) -> None:
     names = [e.value for e in value.elts]
     if names != sorted(set(names)):
         result.flag('SB-08', module.path, '__all__ must be unique and sorted', line)
-    public = {name for name in module.names if not name.startswith('_')}
+    public = {name for name in required.union(names) if not name.startswith('_') and name in module.names}
     for name in sorted(public ^ set(names)):
         reason = 'missing from __all__' if name in public else 'private or undefined export'
         result.flag('SB-08', module.path, f'{reason}: {name}', module.names.get(name, line))
@@ -94,6 +101,19 @@ def _from(src: Module, stmt: ast.ImportFrom) -> str:
         return ''
 
 
+def _host_import(result: Analysis, src: Module, stmt: ast.ImportFrom, alias: ast.alias, base: str) -> bool:
+    if stmt.level != 1 or not stmt.module:
+        return False
+    host = (src.path, f'.{stmt.module}:{alias.name}')
+    if host not in result.policy.host_imports:
+        return False
+    result.used_host_imports.add(host)
+    if any(m == base or m.startswith(base + '.') for m in result.modules):
+        result.flag('SB-00', src.path, f'host import shadows local module: {base}', alias.lineno)
+        return False  # Still check the local edge.
+    return True
+
+
 def _imports(result: Analysis, src: Module, nodes: list[ast.AST], top: bool) -> dict[str, str]:
     aliases = {}
     for stmt in reversed(nodes):
@@ -105,12 +125,17 @@ def _imports(result: Analysis, src: Module, nodes: list[ast.AST], top: bool) -> 
             if alias.name == '*':
                 result.flag('SB-00', src.path, f'star import: {base}', line)
                 continue
+            if base and isinstance(stmt, ast.ImportFrom) and _host_import(result, src, stmt, alias, base):
+                continue
             path = alias.name if base is None else f'{base}.{alias.name}'
             local = alias.asname or alias.name.split('.')[0]
             binding = path if base is not None or alias.asname else local
             if local in aliases and aliases[local] != binding and (binding in result.modules or aliases[local] in result.modules):
                 result.flag('SB-00', src.path, f'ambiguous module alias: {local}', line)
             aliases[local] = binding
+            exported = top and local in src.exports
+            if exported and (base is None or path in result.modules or alias.name.startswith('_')):
+                result.flag('SB-08', src.path, f'module or private re-export: {local}', line)
             if path in result.modules:
                 dst, member = result.modules[path], ''
             elif base in result.modules:
@@ -118,20 +143,17 @@ def _imports(result: Analysis, src: Module, nodes: list[ast.AST], top: bool) -> 
                 if member not in dst.names:
                     result.flag('SB-00', src.path, f'unresolved: {path}', line)
             else:
-                top = path.split('.')[0]
+                package = path.split('.')[0]
                 if (isinstance(stmt, ast.ImportFrom) and stmt.level or
-                        top not in sys.stdlib_module_names and top not in result.policy.external or
-                        any(m.split('.')[0] == top for m in result.modules)):
+                        package not in sys.stdlib_module_names and package not in result.policy.external or
+                        any(m.split('.')[0] == package for m in result.modules)):
                     result.flag('SB-00', src.path, f'unresolved: {path}', line)
                 continue
             _edge(result, src, dst, member, line)
             if top and binding == path:
                 src.imports[local] = (dst.path, member)
-            if top and local in src.exports:
-                if not member or member.startswith('_'):
-                    result.flag('SB-08', src.path, f'module or private re-export: {local}', line)
-                if not src.test and src.owner != dst.owner:
-                    result.used.add((dst.path, member))
+            if exported and not src.test and src.owner != dst.owner:
+                result.used.add((dst.path, member))
     return aliases
 
 
@@ -214,5 +236,7 @@ def analyze(root: Path, model: SliceMap, files: list[str]) -> Analysis:
             for token in tokenize.generate_tokens(stream.readline):
                 if token.type == tokenize.COMMENT and SUPPRESSION_MARKER.search(token.string):
                     result.flag('SB-07', module.path, f'inline: {token.string}', token.start[0])
+    for path, binding in result.policy.host_imports - result.used_host_imports:
+        result.flag('SB-00', path, f'stale host import: {binding}')
     result.graph_rules(model)
     return result

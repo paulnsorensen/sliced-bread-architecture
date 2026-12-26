@@ -8,6 +8,8 @@ The vendored Python guard enforces import direction with exact file ownership, n
 
 Run `wire` from a reviewed checkout before `generate`: the Python manifest hashes the installed checker and integration files as well as the map. CI and hooks then use only the consumer copy, Python and Git. Depth runs inside the same command. Follow `skills/sliced-bread-guard/references/python.md:7` and require separate human approval before activation.
 
+Inventory non-importable scripts as spines by path. Only unshipped reference snapshots belong in `reference_files`. The guard hashes those exact files without parsing them. Declare pytest import aliases with `test_roots`, not `external`, so production imports of test helpers still fail. See `skills/sliced-bread-guard/references/python.md:43`.
+
 ## Why it exists
 
 [[research/architecture-metrics-tooling/deterministic-vs-llm-checks]] shows that about two-thirds of the doctrine checks need no LLM. The guard implements the boundary half of that proposal. For TypeScript the depth half is the `sliced-bread-depth-ratchet` skill; see [[architecture/depth-ratchet]]. Judgment checks stay in `sliced-bread-review` and are never graded here.

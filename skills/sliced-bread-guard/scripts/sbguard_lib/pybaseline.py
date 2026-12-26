@@ -9,7 +9,7 @@ from . import gate, repo
 from .model import BASELINE_FILE, SLICES_FILE, ConfigError
 from .pydepth import KEYS, SHARES, Metrics, number
 
-VERSION = 'python-1'
+VERSION = 'python-2'
 DEBT = {'SB-01', 'SB-02', 'SB-03', 'SB-05', 'SB-06', 'SB-11'}
 
 

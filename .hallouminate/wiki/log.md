@@ -32,3 +32,4 @@ Append-only journal of wiki-ingest decisions. Never a routing target.
 - 2026-12-26 · c8ebf391b4794042 · merged · architecture/depth-ratchet.md · Python depth keys and trusted-base ratchet
 
 - 2026-12-26 · 835ee9b1e6aa536b · merged · architecture/sliced-bread-guard.md · distinguish executable spines, exact raw snapshots and pytest import roots
+- 2026-12-26 · 2aecc719f39e493a · merged · architecture/depth-ratchet.md · Python version 2 counts constrained matches and directly imported module initialization; draft caps need remeasurement.

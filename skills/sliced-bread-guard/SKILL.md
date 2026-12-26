@@ -34,7 +34,8 @@ Always run `wire` from the skill copy; the vendored copy has no templates and ex
 
 Run `GUARD detect`.
 It reports the languages, existing architecture checkers, hook managers, and the CODEOWNERS path.
-If `supported_backend` is null, stop and report it.
+For Python 3.11+, follow the [Python workflow](references/python.md) even if `supported_backend` is null. Detection can miss nonstandard source roots.
+For other repositories, stop and report a null backend.
 If the repository already has a dependency-cruiser config, keep it.
 The guard writes its own file, `.dependency-cruiser.sbguard.cjs`, and never edits the existing one.
 

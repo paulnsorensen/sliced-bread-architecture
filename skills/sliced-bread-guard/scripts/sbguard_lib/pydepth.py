@@ -1,4 +1,4 @@
-"""Python depth version 1. Count implementation, not imports or physical formatting."""
+"""Python depth version 2. Count implementation, not imports or physical formatting."""
 
 from __future__ import annotations
 
@@ -7,7 +7,15 @@ from collections import defaultdict
 from fractions import Fraction
 
 from .model import SliceMap
-from .pyproject import Analysis, Location, Module, scope_nodes, shadowed
+from .pyproject import (
+    COMPREHENSIONS,
+    Analysis,
+    Location,
+    Module,
+    comprehension_body,
+    scope_nodes,
+    shadowed,
+)
 
 LOGIC = 'M08.crust_logic_statements'
 COMPLEXITY = 'M10.crust_complexity'
@@ -59,7 +67,8 @@ def _decisions(node: ast.AST) -> int:
     if isinstance(node, ast.comprehension):
         return 1 + len(node.ifs)
     if isinstance(node, ast.match_case):
-        return int(not isinstance(node.pattern, ast.MatchAs) or node.guard is not None)
+        capture = isinstance(node.pattern, ast.MatchAs) and node.pattern.pattern is None
+        return int(not capture or node.guard is not None)
     return int(isinstance(node, (*_FUNCTION, ast.Lambda, *_LOOP, ast.If, ast.IfExp, ast.ExceptHandler)))
 
 
@@ -98,6 +107,14 @@ class Units:
     def _visit(self, module: Module, node: ast.AST, scope: str, local: dict[str, str | None]) -> None:
         path = module.path
         unit = (path, scope)
+        if isinstance(node, COMPREHENSIONS):
+            first = node.generators[0]
+            self._visit(module, first.iter, scope, local)
+            self.counts[unit][1] += _decisions(first)
+            inner = local | dict.fromkeys(shadowed(list(scope_nodes(node))))
+            for child in comprehension_body(node):
+                self._visit(module, child, scope, inner)
+            return
         if isinstance(node, (*_FUNCTION, ast.ClassDef, ast.Module, ast.Lambda)):
             local = local.copy()
             nodes = list(scope_nodes(node))

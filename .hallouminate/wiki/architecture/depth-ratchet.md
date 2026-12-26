@@ -8,7 +8,9 @@ The `sliced-bread-depth-ratchet` skill measures six depth numbers for each slice
 
 ## Python depth and blocking
 
-The Python guard measures M08 crust logic and M10 crust complexity as counts and exact shares, M09 public slots, M12 unused slots and M13 outgoing dependency count. It compares every key separately per slice. Python depth regressions block CI only in block mode. Missing caps, drift or a new dependency identity fail even in report mode. A zero total yields 0/1. The Python baseline uses measurement version `python-1`, not TypeScript caps.
+The Python guard measures M08 crust logic and M10 crust complexity as counts and exact shares, M09 public slots, M12 unused slots and M13 outgoing dependency count. It compares every key separately per slice. Python depth regressions block CI only in block mode. Missing caps, drift or a new dependency identity fail even in report mode. A zero total yields 0/1. The Python baseline uses measurement version `python-2`, not TypeScript caps.
+
+Python depth version `python-2` counts a constrained `case 1 as item:` as a decision for M10. For M08 and M10, a reachable direct import includes module initialization whether it imports the module or a member. A dead function’s import does not initialize the target. Remeasure draft `python-1` results before adoption; the checker rejects older caps.
 
 Only production .py files count. Static reachability keeps dead named helpers out of the denominator but cannot infer arbitrary dispatch. The Python shrink command holds denominator-only improvements for review. See `skills/sliced-bread-guard/scripts/sbguard_lib/pydepth.py:79` and `pybaseline.py:63`.
 
@@ -33,4 +35,4 @@ Only production .py files count. Static reachability keeps dead named helpers ou
 - `slices.toml` and `depth-ratchet.json` need CODEOWNERS and required code-owner review. No command verifies that a human approved a change. `diff-baseline` lists loosening for the reviewer and does not approve it.
 - Distribution follows [[architecture/skill-distribution]].
 
-_Source: `skills/sliced-bread-depth-ratchet/SKILL.md` and `references/metrics.md`; commit 2a27848 (#71); `skills/sliced-bread-guard/references/python.md` · Updated: 2026-12-26 · Supersedes: TypeScript-only tooling scope_
+_Source: `skills/sliced-bread-depth-ratchet/SKILL.md` and `references/metrics.md`; commit 2a27848 (#71); `skills/sliced-bread-guard/references/python.md` · Updated: 2026-12-26 · Supersedes: draft python-1 measurement rules_

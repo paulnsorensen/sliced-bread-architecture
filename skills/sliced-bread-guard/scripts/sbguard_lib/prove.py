@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tokenize
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -22,7 +23,7 @@ PROBE = '__sbguard_probe__'
 class Probe:
     rule: str
     summary: str
-    files: dict[str, str]  # path -> full new content
+    files: dict[str, str | bytes]  # path -> full new content
 
 
 def _spec(path: str) -> str:
@@ -61,15 +62,20 @@ def _test_name(model: SliceMap, home: str) -> str | None:
 
 
 def _python_probes(root: Path, model: SliceMap, files: list[str]) -> tuple[list[Probe], list[str]]:
-    analysis = analyze(root, model, files)
+    analysis = analyze(root.resolve(), model, files)
     production = [m for m in analysis.files.values() if not m.test]
     seams = [m for m in production if m.path in m.owner.crust]
     present = {(analysis.files[a].owner.name, analysis.files[b].owner.name)
                for a, b in analysis.edges if not analysis.files[a].test}
     probes = {}
 
-    def append(module: Module, statement: str) -> str:
-        return (root / module.path).read_text(encoding='utf8') + '\n' + statement + '\n'
+    def append(module: Module, statement: str) -> bytes:
+        path = root / module.path
+        with path.open('rb') as stream:
+            encoding, _ = tokenize.detect_encoding(stream.readline)
+        # Keep original bytes, including a possible BOM, exactly once.
+        codec = 'utf-8' if encoding == 'utf-8-sig' else encoding
+        return path.read_bytes() + f'\n{statement}\n'.encode(codec)
 
     def seed(rule: str, module: Module, statement: str) -> None:
         if rule not in probes:
@@ -195,11 +201,11 @@ def probes(root: Path, model: SliceMap, files: list[str]) -> tuple[list[Probe], 
     return out, missing
 
 
-def _apply(root: Path, files: dict[str, str]) -> None:
+def _apply(root: Path, files: dict[str, str | bytes]) -> None:
     for path, content in files.items():
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding='utf8')
+        target.write_bytes(content if isinstance(content, bytes) else content.encode('utf8'))
 
 
 def _revert(root: Path) -> None:

@@ -16,22 +16,84 @@ from .wire import VENDOR_DIR
 Location = tuple[str, str]  # file, symbol (empty symbol denotes the module)
 
 
-SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, *COMPREHENSIONS)
+
+
+def comprehension_body(scope: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp):
+    """The outermost iterable runs in the enclosing scope, before any target binds."""
+    first, *rest = scope.generators
+    yield first.target
+    yield from first.ifs
+    yield from rest
+    if isinstance(scope, ast.DictComp):
+        yield scope.key
+        yield scope.value
+    else:
+        yield scope.elt
+
+
+def _header(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda):
+    """Defaults, annotations, bases and decorators belong to the defining scope."""
+    if not isinstance(node, ast.Lambda):
+        yield from node.decorator_list
+        yield from getattr(node, 'type_params', ())
+    if isinstance(node, ast.ClassDef):
+        yield from node.bases
+        yield from node.keywords
+        return
+    if not isinstance(node, ast.Lambda) and node.returns:
+        yield node.returns
+    for child in ast.iter_child_nodes(node.args):
+        if isinstance(child, ast.arg):
+            if child.annotation:
+                yield child.annotation
+        else:
+            yield child
+
+
+def _walrus_targets(node: ast.AST):
+    # A comprehension binds assignment expressions in the surrounding scope.
+    if isinstance(node, ast.NamedExpr):
+        yield node.target
+    if not isinstance(node, ast.Lambda):
+        for child in ast.iter_child_nodes(node):
+            yield from _walrus_targets(child)
 
 
 def scope_nodes(scope: ast.AST):
     """Visit conditional bindings too, but never merge sibling function scopes."""
-    pending = list(ast.iter_child_nodes(scope))
+    if isinstance(scope, COMPREHENSIONS):
+        pending = list(comprehension_body(scope))
+    elif isinstance(scope, ast.ClassDef):
+        pending = list(scope.body)
+    elif isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        yield from (n for n in ast.iter_child_nodes(scope.args) if isinstance(n, ast.arg))
+        pending = [scope.body] if isinstance(scope, ast.Lambda) else list(scope.body)
+    else:
+        pending = list(ast.iter_child_nodes(scope))
     while pending:
         node = pending.pop()
         yield node
-        if not isinstance(node, SCOPES):
+        if isinstance(node, COMPREHENSIONS):
+            pending.append(node.generators[0].iter)
+            yield from _walrus_targets(node)
+        elif isinstance(node, SCOPES):
+            pending.extend(_header(node))
+        else:
             pending.extend(ast.iter_child_nodes(node))
 
 
 def shadowed(nodes: list[ast.AST]) -> set[str]:
     names = {n.arg for n in nodes if isinstance(n, ast.arg)}
-    names.update(n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+    for node in nodes:
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        elif isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef,
+                               ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and node.name:
+            names.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            names.add(node.rest)
     return names
 
 
@@ -47,7 +109,7 @@ class Module:
     exports: set[str] = field(default_factory=set)
     imports: dict[str, Location] = field(default_factory=dict)
     stub_names: set[str] = field(default_factory=set)
-    type_imports: set[ast.ImportFrom] = field(default_factory=set)
+    type_imports: set[ast.Import | ast.ImportFrom] = field(default_factory=set)
 
     @property
     def package(self) -> str:

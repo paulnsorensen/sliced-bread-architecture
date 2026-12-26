@@ -111,6 +111,7 @@ def _output(report: dict, machine: bool) -> int:
 
 
 def run(root: Path, model: SliceMap, args: Namespace, files: list[str]) -> int:
+    root = root.resolve()
     if args.command == 'generate':
         if args.check:
             drift = _drift(root, model)

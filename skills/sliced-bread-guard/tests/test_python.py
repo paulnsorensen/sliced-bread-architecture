@@ -6,8 +6,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from test_acceptance import CLI, SKILL, sh
+from test_acceptance import CLI, GIT_ENV, SKILL, sh
 
 VENDOR = 'tools/sliced-bread-guard/sbguard.py'
 SERVICE = 'src/poln8r/services/execution/_run.py'
@@ -349,6 +350,113 @@ class Consumer(unittest.TestCase):
         hook = sh(self.root, '.githooks/pre-commit', check=False)
         self.assertEqual(hook.returncode, 1, hook.stderr)
         self.assertIn('SB-02 ' + SERVICE + ':7', hook.stdout)
+
+    def test_staged_linked_tmpdir(self):
+        temp = self.root.parent / 'tmp'
+        temp.symlink_to(self.root.parent, target_is_directory=True)
+        with patch.dict(GIT_ENV, TMPDIR=str(temp)):
+            self.assertEqual(self.check(), self.check(0, '--staged'))
+            source = self.root / SERVICE
+            source.unlink()
+            source.symlink_to('__init__.py')
+            sh(self.root, 'git', 'add', SERVICE)
+            rows = self.check(1, '--staged')['diagnostics']
+            self.assertTrue(any(d['id'] == 'SB-04' and d['file'] == SERVICE for d in rows), rows)
+
+    def test_prove_source_encoding(self):
+        seam = self.root / SEAM
+        source = ('# coding: latin-1\n_café = 42\n' + seam.read_text()).encode('latin-1')
+        seam.write_bytes(source)
+        self.commit('latin-1 seam')
+        self.check()
+        output = self.command('prove')
+        self.assertIn('PROVED SB-08 ', output)
+        self.assertEqual(seam.read_bytes(), source)
+
+    def test_match_decisions(self):
+        self.block()
+        for pattern, decisions in [('1', 1), ('1 as item', 1), ('item if item', 1), ('item', 0), ('_', 0)]:
+            with self.subTest(pattern=pattern):
+                seam = self.root / SEAM
+                original = seam.read_text()
+                self.append(SEAM, f'match 1:\n    case {pattern}: pass')
+                report = self.check(1)
+                self.assertEqual(report['slices']['arrangement']['M10.crust_complexity'], 1 + decisions)
+                errors = {d['id'] for d in report['diagnostics'] if d['level'] == 'error'}
+                self.assertEqual('M10.crust_complexity' in errors, bool(decisions))
+                seam.write_text(original)
+
+    def test_import_initialization(self):
+        self.append(PLAN, 'if True: _cache = 0\ndef dead(): return 1')
+        member = self.check()['slices']['arrangement']
+        self.replace(SEAM, 'from ._plan import build as _build', 'from . import _plan')
+        self.replace(SEAM, '_build(size)', '_plan.build(size)')
+        self.assertEqual(member, self.check()['slices']['arrangement'])
+        self.assertEqual(member['M08.share'], {'num': 1, 'den': 5})
+        self.assertEqual(member['M10.share'], {'num': 1, 'den': 4})
+
+    def test_import_initialization_scope(self):
+        extra = 'src/poln8r/arrangement/_extra.py'
+        self.replace('slices.toml', f'"{PLAN}"', f'"{PLAN}", "{extra}"')
+        self.append(extra, 'if True: _cache = 0\ndef unused(): return 1')
+        self.append(PLAN, 'def dead():\n    from ._extra import unused')
+        self.command('generate')
+        before = self.check()['slices']['arrangement']
+        self.assertEqual(before['M10.share'], {'num': 1, 'den': 3})
+        self.replace(PLAN, 'def build(size):', 'def build(size):\n    from ._extra import unused')
+        after = self.check()['slices']['arrangement']
+        self.assertEqual(after['M08.share'], {'num': 1, 'den': 5})
+        self.assertEqual(after['M10.share'], {'num': 1, 'den': 4})
+        self.replace(PLAN, '    from ._extra import unused', '    pass')
+        self.append(PLAN, 'from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass')
+        guarded = self.check()['slices']['arrangement']
+        self.replace(PLAN, 'if TYPE_CHECKING:\n    pass',
+                     'if TYPE_CHECKING:\n    import poln8r.arrangement._extra as _extra')
+        self.assertEqual(guarded, self.check()['slices']['arrangement'])
+
+    def test_measurement_version(self):
+        self.assertEqual(self.check()['measurement_version'], 'python-2')
+        self.replace(BASE, '"python-2"', '"python-1"')
+        self.assertIn('invalid python-2 baseline', self.check(2)['error'])
+
+    def test_class_aliases(self):
+        self.append(SERVICE, 'import poln8r.arrangement as a')
+        self.seed(SERVICE, 'class C:\n    a = None\n    def f(self): return a._build(1)', 'SB-01')
+        self.seed(SERVICE, 'class C:\n    import poln8r.arrangement as b\n'
+                  '    def f(self, default=b._build(1)): pass', 'SB-01')
+        self.append(SERVICE, 'class D:\n    import poln8r.arrangement as b\n'
+                    '    def f(self, a): return a.tag\n    def g(self):\n        a = self\n        return a.tag')
+        self.check()
+
+    def test_comprehension_aliases(self):
+        self.append(SERVICE, 'import poln8r.arrangement as a')
+        for statement in ['[a for a in []]; return a._build(1)', 'return [a._build(1) for x in []]',
+                          'return [a for a in a._build(1)]', 'return {x for x in [] if a._build(x)}']:
+            with self.subTest(statement=statement):
+                self.seed(SERVICE, 'def f():\n    ' + statement, 'SB-01')
+        self.seed(SEAM, '[(accidental := x) for x in []]', 'SB-08')
+        self.append(SERVICE, 'def use(items): return [a.tag for a in items if a.tag]')
+        self.check()
+
+    def test_local_alias_bindings(self):
+        self.append(SERVICE, 'import poln8r.arrangement as a\n'
+                    'def f():\n    class a: tag = 1\n    return a.tag\n'
+                    'def g():\n    def a(): pass\n    return a.__name__\n'
+                    'def h():\n    try: pass\n    except Exception as a: return a.args\n'
+                    'def i(x):\n    match x:\n        case [*a]: return a.copy()\n'
+                    '        case {"k": _, **a}: return a.copy()\n        case a: return a.tag')
+        self.check()
+
+    def test_builtin_aliases(self):
+        self.append(SERVICE, 'import poln8r.arrangement as a\nimport builtins as b\n'
+                    'from builtins import getattr as read')
+        for call in ['read(a, "_build")', 'b.vars(a)', 'b.eval(source)', 'b.exec(source)',
+                     'fetch = read\nfetch(a, name)', 'run_code = b.eval\nrun_code(source)',
+                     'fetch = getattr\nfetch(a, name)', 'loader = b.__import__\nloader(name)']:
+            with self.subTest(call=call):
+                self.seed(SERVICE, call, 'SB-00')
+        self.append(SERVICE, 'read(object(), "tag", None)')
+        self.check()
 
     def test_prove(self):
         output = self.command('prove')

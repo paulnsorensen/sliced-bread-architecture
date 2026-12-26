@@ -12,12 +12,14 @@ from .gate import SUPPRESSION_MARKER
 from .model import SliceMap
 from .pyproject import SCOPES, Analysis, Module, inventory, scope_nodes, shadowed
 
+_DYNAMIC = {'__import__', 'exec', 'eval', 'importlib.import_module'}
+_REFLECTION = {'getattr', 'vars'}
 
-def _type_imports(module: Module) -> set[ast.ImportFrom]:
+
+def _type_imports(module: Module) -> set[ast.Import | ast.ImportFrom]:
     """Recognize direct positive guards, never an else branch or a rebound flag."""
     nodes = list(scope_nodes(module.tree))
     blocked = shadowed(nodes)
-    blocked.update(n.name for n in nodes if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)))
     seen = set()
     for node in nodes:
         if isinstance(node, ast.alias):
@@ -35,7 +37,7 @@ def _type_imports(module: Module) -> set[ast.ImportFrom]:
         elif isinstance(stmt, ast.If):
             test = _dotted(stmt.test, {})
             if test in guards and test.split('.')[0] not in blocked:
-                imports.update(n for n in stmt.body if isinstance(n, ast.ImportFrom))
+                imports.update(n for n in stmt.body if isinstance(n, (ast.Import, ast.ImportFrom)))
     return imports
 
 
@@ -43,9 +45,6 @@ def _bindings(module: Module) -> set[str]:
     required = set()
     nodes = list(scope_nodes(module.tree))
     unbound = {node.target for node in nodes if isinstance(node, ast.AnnAssign) and node.value is None}
-    for node in nodes:
-        if isinstance(node, ast.comprehension):
-            unbound.update(ast.walk(node.target))
     for stmt in nodes:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             module.names[stmt.name] = stmt.lineno
@@ -181,6 +180,9 @@ def _imports(result: Analysis, src: Module, nodes: list[ast.AST], top: bool) -> 
                     result.flag('SB-00', src.path, f'unresolved: {path}', line)
                 continue
             _edge(result, src, dst, member, line)
+            if stmt not in src.type_imports:
+                # The import initializes the module when its enclosing unit runs.
+                result.references[alias] = (dst.path, '')
             if top and binding == path:
                 src.imports[local] = (dst.path, member)
             if exported and not src.test and src.owner != dst.owner:
@@ -233,15 +235,16 @@ def _inspect(result: Analysis, src: Module, scope: ast.AST, inherited: dict[str,
     top = scope is src.tree
     aliases.update(_imports(result, src, nodes, top))
     for stmt in sorted((n for n in nodes if isinstance(n, (ast.Assign, ast.AnnAssign))), key=lambda n: n.lineno):
-        source = _dotted(stmt.value, aliases)
-        if source in result.modules or source in ('importlib.import_module', '__import__', 'typing.Protocol'):
+        source = _dotted(stmt.value, aliases).removeprefix('builtins.')
+        if source in result.modules or source in _DYNAMIC or source in _REFLECTION or source == 'typing.Protocol':
             for target in stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]:
                 if isinstance(target, ast.Name):
                     aliases[target.id] = source
     prefixes = {n.value for n in nodes if isinstance(n, ast.Attribute)}
     for node in nodes:
         if isinstance(node, SCOPES):
-            _inspect(result, src, node, aliases)
+            # Class namespaces do not enclose method bodies or nested classes.
+            _inspect(result, src, node, inherited if isinstance(scope, ast.ClassDef) else aliases)
         if top and isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             source = _dotted(node.value, aliases)
@@ -250,12 +253,12 @@ def _inspect(result: Analysis, src: Module, scope: ast.AST, inherited: dict[str,
             ):
                 result.flag('SB-08', src.path, f'module or private re-export: {source}', node.lineno)
         if isinstance(node, ast.Call):
-            fn = _dotted(node.func, aliases)
+            fn = _dotted(node.func, aliases).removeprefix('builtins.')
             if fn == 'importlib.import_module' and _literal_external(result, node):
                 continue
-            if fn in ('__import__', 'builtins.__import__', 'importlib.import_module', 'exec', 'eval'):
+            if fn in _DYNAMIC:
                 result.flag('SB-00', src.path, f'dynamic: {fn}', node.lineno)
-            if fn in ('getattr', 'vars') and node.args and _dotted(node.args[0], aliases) in result.modules:
+            if fn in _REFLECTION and node.args and _dotted(node.args[0], aliases) in result.modules:
                 result.flag('SB-00', src.path, f'reflection: {fn}', node.lineno)
         if isinstance(node, ast.ClassDef) and src.owner.role == 'adapter':
             for base in node.bases:

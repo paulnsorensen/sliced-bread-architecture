@@ -42,6 +42,13 @@ Demonstrated pressure, not a numeric count, justifies new directories and abstra
 
 Start with [`reference/sliced-bread.md`](reference/sliced-bread.md).
 
+## Check a consumer repository
+
+[The guard](skills/sliced-bread-guard/SKILL.md) vendors a CLI, a CI job and a staged hook.
+Use dependency-cruiser for TypeScript and JavaScript. For Python 3.11+ see
+[installation, the example slice map and the check matrix](skills/sliced-bread-guard/references/python.md).
+The Python backend includes the per-slice depth ratchet and needs only Python and Git.
+
 ## Development
 
 The website lives in `site/`:

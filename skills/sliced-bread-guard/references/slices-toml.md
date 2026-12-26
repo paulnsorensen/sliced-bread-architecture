@@ -6,24 +6,25 @@ Unknown fields, duplicate names, overlapping paths, and globs in `paths` are err
 
 ## Top level
 
-| Field      | Type    | Meaning                         |
-| ---------- | ------- | ------------------------------- |
-| `version`  | integer | Schema version. Must be `1`.    |
-| `policy`   | table   | Repository-wide policy.         |
-| `slice`    | array   | One table per slice.            |
-| `spine`    | array   | One table per spine node.       |
-| `suppress` | array   | Human-approved exceptions only. |
+| Field      | Type    | Meaning                                                                       |
+| ---------- | ------- | ----------------------------------------------------------------------------- |
+| `version`  | integer | Schema version. Must be `1`.                                                  |
+| `policy`   | table   | Repository-wide policy.                                                       |
+| `slice`    | array   | One table per slice.                                                          |
+| `spine`    | array   | One table per spine node.                                                     |
+| `suppress` | array   | Human-approved exceptions only.                                               |
+| `python`   | table   | Required only for Python. See the [Python schema and example](python.md#map). |
 
 ## `[policy]`
 
-| Field            | Required | Meaning                                                                          |
-| ---------------- | -------- | -------------------------------------------------------------------------------- |
-| `language`       | yes      | `"typescript"`. Other values have no backend yet.                                |
-| `unmapped_files` | yes      | `"error"`. An unmapped source file fails SB-04.                                  |
-| `suppressions`   | yes      | `"human-only"`. Exceptions live only in `[[suppress]]`, never inline.            |
-| `test_patterns`  | yes      | Globs (`**`, `*`, `?`) that mark test files for SB-05.                           |
-| `ignore`         | no       | Globs removed from the SB-04 inventory, such as build output.                    |
-| `tsconfig`       | no       | Path of the tsconfig that holds path aliases. Set it when the code uses aliases. |
+| Field            | Required | Meaning                                                                                               |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `language`       | yes      | `"typescript"` or `"python"`. Python requires exact paths and node roles, not `ignore` or `tsconfig`. |
+| `unmapped_files` | yes      | `"error"`. An unmapped source file fails SB-04.                                                       |
+| `suppressions`   | yes      | `"human-only"`. Exceptions live only in `[[suppress]]`, never inline.                                 |
+| `test_patterns`  | yes      | Globs (`**`, `*`, `?`) that mark test files for SB-05.                                                |
+| `ignore`         | no       | Globs removed from the SB-04 inventory, such as build output.                                         |
+| `tsconfig`       | no       | Path of the tsconfig that holds path aliases. Set it when the code uses aliases.                      |
 
 ## `[[slice]]`
 

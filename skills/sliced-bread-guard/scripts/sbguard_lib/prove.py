@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from . import gate, repo
-from .model import BASELINE_FILE, SLICES_FILE, Node, SliceMap, dump, load
+from . import depcruise, gate, repo
+from .model import BASELINE_FILE, SLICES_FILE, ConfigError, Node, SliceMap, dump, load
+from .pyimports import analyze
+from .pyproject import Module
 
 PROBE = '__sbguard_probe__'
 
@@ -56,7 +60,61 @@ def _test_name(model: SliceMap, home: str) -> str | None:
     return None
 
 
+def _python_probes(root: Path, model: SliceMap, files: list[str]) -> tuple[list[Probe], list[str]]:
+    analysis = analyze(root, model, files)
+    production = [m for m in analysis.files.values() if not m.test]
+    seams = [m for m in production if m.path in m.owner.crust]
+    present = {(analysis.files[a].owner.name, analysis.files[b].owner.name)
+               for a, b in analysis.edges if not analysis.files[a].test}
+    probes = {}
+
+    def append(module: Module, statement: str) -> str:
+        return (root / module.path).read_text(encoding='utf8') + '\n' + statement + '\n'
+
+    def seed(rule: str, module: Module, statement: str) -> None:
+        if rule not in probes:
+            probes[rule] = Probe(rule, module.path, {module.path: append(module, statement)})
+
+    seed('SB-00', seams[0], 'from math import *')
+    name = PROBE + '.py'
+    probes['SB-04'] = Probe('SB-04', name, {name: ''})
+    seed('SB-07', seams[0], '# sbguard-ignore')
+    seed('SB-08', seams[0], '__all__ = []')
+    for path in analysis.policy.review:
+        probes['SB-09'] = Probe('SB-09', path, {path: 'missing front matter\n'})
+        break
+    for src in analysis.files.values():
+        owner = src.owner
+        if owner.role == 'adapter':
+            seed('SB-11', src, 'import typing\nclass _Probe(typing.Protocol): ...')
+        for dst in production:
+            if owner == dst.owner:
+                continue
+            statement = f'import {dst.name} as {PROBE}'
+            if dst.owner.kind == 'slice' and dst not in seams:
+                seed('SB-05' if src.test else 'SB-01', src, statement)
+            if src.test:
+                continue
+            if dst.owner.name not in owner.may_depend_on:
+                seed('SB-02', src, statement)
+            if (owner.name, dst.owner.name) not in present:
+                seed('SB-10', src, statement)
+                if owner.kind == 'slice' and dst.owner.name in owner.may_depend_on and 'SB-06' not in probes:
+                    data = tomllib.loads((root / SLICES_FILE).read_text(encoding='utf8'))
+                    next(s for s in data['slice'] if s['name'] == owner.name)['requires'].append(dst.owner.name)
+                    probes['SB-06'] = Probe('SB-06', owner.name, {SLICES_FILE: dump(data)})
+            if src in seams and dst in seams and 'SB-03' not in probes:
+                probes['SB-03'] = Probe('SB-03', f'{src.name} <-> {dst.name}', {
+                    src.path: append(src, statement),
+                    dst.path: append(dst, f'import {src.name} as {PROBE}'),
+                })
+    required = {f'SB-{i:02}' for i in range(12)}
+    return [probes[k] for k in sorted(probes)], sorted(required - probes.keys())
+
+
 def probes(root: Path, model: SliceMap, files: list[str]) -> tuple[list[Probe], list[str]]:
+    if model.python:
+        return _python_probes(root, model, files)
     out: list[Probe] = []
     missing: list[str] = []
     homes = {n.name: _home(n) for n in model.nodes}
@@ -86,7 +144,7 @@ def probes(root: Path, model: SliceMap, files: list[str]) -> tuple[list[Probe], 
         'SB-02',
     )
     if pick:
-        b, c, target = pick
+        b, _, target = pick
         path = f'{homes[b.name]}/{PROBE}.ts'
         out.append(Probe('SB-02', f'{b.name} imports {target}', {path: _import(path, target)}))
     # SB-03: two slices import each other's crust.
@@ -151,6 +209,14 @@ def _revert(root: Path) -> None:
 
 def _run(tree: Path) -> gate.Result:
     model = load(tree)
+    if model.python:
+        cli = Path(__file__).resolve().parents[1] / 'sbguard.py'
+        run = subprocess.run([sys.executable, '-I', '-S', str(cli), 'check', '--base', 'HEAD', '--json'],
+                             cwd=tree, capture_output=True, text=True, env=repo.scrubbed_env(), check=False)
+        if run.returncode not in (0, 1):
+            return gate.Result(2, [run.stdout, run.stderr])
+        rows = json.loads(run.stdout)['diagnostics']
+        return gate.Result(run.returncode, [f"{d['id']} {d['message']}" for d in rows if d['level'] == 'error'])
     return gate.check(tree, tree, model, repo.tracked_files(tree, staged=False), 'HEAD', strict=False)
 
 
@@ -173,7 +239,7 @@ def prove(root: Path) -> gate.Result:
             _apply(tree, probe.files)
             try:
                 run = _run(tree)
-            except Exception as error:  # infrastructure errors never count as proof
+            except (ValueError, OSError, repo.GitError, ConfigError, depcruise.CheckerError) as error:
                 run = gate.Result(2, [f'error: {error}'])
             fired = run.exit_code == 1 and any(line.startswith(probe.rule + ' ') for line in run.lines)
             _revert(tree)

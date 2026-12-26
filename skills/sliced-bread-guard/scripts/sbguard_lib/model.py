@@ -35,6 +35,7 @@ class Node:
     crust: tuple[str, ...] = ()
     shape: str = ''
     requires: tuple[str, ...] = ()
+    role: str = ''
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,15 @@ class Suppression:
         return (self.rule, self.source, self.target)
 
 
+@dataclass(frozen=True)
+class PythonPolicy:
+    source_root: str
+    composition_roots: tuple[str, ...]
+    external: tuple[str, ...]
+    limits: dict[str, int]
+    review: dict[str, tuple[str, ...]]
+
+
 @dataclass
 class SliceMap:
     nodes: list[Node]
@@ -56,6 +66,7 @@ class SliceMap:
     ignore: tuple[str, ...]
     tsconfig: str | None
     suppressions: list[Suppression] = field(default_factory=list)
+    python: PythonPolicy | None = None
 
     def node(self, name: str) -> Node:
         return next(n for n in self.nodes if n.name == name)
@@ -129,8 +140,10 @@ def _strings(value: object, where: str, *, allow_empty: bool = True) -> tuple[st
 
 
 def _repo_path(path: str, where: str) -> str:
+    if not isinstance(path, str):
+        raise ConfigError(f'{where}: expected a path')
     pure = PurePosixPath(path)
-    if not path or pure.is_absolute() or '..' in pure.parts or str(pure) != path or '\\' in path:
+    if not path or path == '.' or pure.is_absolute() or '..' in pure.parts or str(pure) != path or '\\' in path:
         raise ConfigError(f'{where}: {path!r} must be a normalized repository-relative path')
     if any(c in path for c in '*?[]'):
         raise ConfigError(f'{where}: {path!r} must be a literal path, not a glob')
@@ -160,9 +173,44 @@ def load(root: Path) -> SliceMap:
     return parse(data)
 
 
+def _python(raw: dict, nodes: list[Node]) -> PythonPolicy:
+    fields = {'source_root', 'composition_roots', 'external', 'review'}
+    _check_keys(raw, fields | {'limits'}, fields, '[python]')
+    root = _repo_path(raw['source_root'], 'source_root')
+    roots = _strings(raw['composition_roots'], 'composition_roots')
+    external = _strings(raw['external'], 'external')
+    if not all(name.isidentifier() for name in external):
+        raise ConfigError('external: list top-level import names')
+    limits = {'file_lines': 300, 'function_lines': 40, 'parameters': 4, 'nesting': 3}
+    limits.update(_check_keys(raw.get('limits', {}), set(limits), set(), '[python.limits]'))
+    if any(type(v) is not int or v < 0 for v in limits.values()):
+        raise ConfigError('limits must be non-negative integers')
+    if not isinstance(raw['review'], dict):
+        raise ConfigError('[python.review]: expected a table')
+    review = {_repo_path(p, 'review'): _strings(v, p, allow_empty=False) for p, v in raw['review'].items()}
+    names = {node.name for node in nodes}
+    for path, targets in review.items():
+        if not set(targets) <= names:
+            raise ConfigError(f'{path}: unknown review target')
+    for node in nodes:
+        if node.role not in ('domain', 'feature', 'service', 'adapter', 'entrypoint', 'composition', 'overlay'):
+            raise ConfigError(f'{node.name}: invalid Python role')
+        if not all(p.endswith('.py') for p in node.paths) or not set(node.crust) <= set(node.paths):
+            raise ConfigError(f'{node.name}: list exact .py files, including each crust')
+        if any(part.startswith('_') and part != '__init__.py' for p in node.crust for part in p.split('/')):
+            raise ConfigError(f'{node.name}: private path cannot be a crust')
+    eligible = {p for n in nodes if n.role in ('entrypoint', 'composition') for p in n.paths}
+    if not set(roots) <= eligible:
+        raise ConfigError('composition_roots must be owned entrypoint or composition files')
+    return PythonPolicy(root, roots, external, limits, review)
+
+
 def parse(data: dict) -> SliceMap:
-    _check_keys(data, _TOP_KEYS, {'version', 'policy', 'slice'}, SLICES_FILE)
-    if data['version'] != 1:
+    python = isinstance(data.get('policy'), dict) and data['policy'].get('language') == 'python'
+    extra = {'python'} if python else set()
+    role = {'role'} if python else set()
+    _check_keys(data, _TOP_KEYS | extra, {'version', 'policy', 'slice'} | extra, SLICES_FILE)
+    if type(data['version']) is not int or data['version'] != 1:
         raise ConfigError(f'{SLICES_FILE}: version must be 1')
     policy = _check_keys(
         data['policy'],
@@ -170,8 +218,15 @@ def parse(data: dict) -> SliceMap:
         {'language', 'unmapped_files', 'suppressions', 'test_patterns'},
         '[policy]',
     )
-    if policy['language'] != 'typescript':
-        raise ConfigError('[policy] language: only "typescript" has a backend in this version')
+    if not python and policy['language'] != 'typescript':
+        raise ConfigError('[policy] language: expected "typescript" or "python"')
+    if python and ('tsconfig' in policy or 'ignore' in policy):
+        raise ConfigError('Python uses an exact inventory; ignore and tsconfig are not supported')
+    if not isinstance(data['slice'], list) or (python and not data['slice']):
+        raise ConfigError('expected [[slice]] entries')
+    for key in ('spine', 'suppress'):
+        if not isinstance(data.get(key, []), list):
+            raise ConfigError(f'expected [[{key}]] entries')
     if policy['unmapped_files'] != 'error':
         raise ConfigError('[policy] unmapped_files: only "error" is supported')
     if policy['suppressions'] != 'human-only':
@@ -183,8 +238,8 @@ def parse(data: dict) -> SliceMap:
     nodes: list[Node] = []
     for index, raw in enumerate(data['slice']):
         where = f'[[slice]] #{index + 1}'
-        _check_keys(raw, _SLICE_KEYS, _SLICE_KEYS, where)
-        if raw['shape'] not in SHAPES:
+        _check_keys(raw, _SLICE_KEYS | role, _SLICE_KEYS | role, where)
+        if not isinstance(raw['shape'], str) or raw['shape'] not in SHAPES:
             raise ConfigError(f'{where}: shape must be one of {", ".join(sorted(SHAPES))}')
         paths = tuple(_repo_path(p, f'{where} paths') for p in _strings(raw['paths'], where, allow_empty=False))
         crust = tuple(_repo_path(p, f'{where} crust') for p in _strings(raw['crust'], where, allow_empty=False))
@@ -195,6 +250,7 @@ def parse(data: dict) -> SliceMap:
             Node(
                 name=raw['name'],
                 kind='slice',
+                role=raw.get('role', ''),
                 paths=paths,
                 crust=crust,
                 shape=raw['shape'],
@@ -204,18 +260,21 @@ def parse(data: dict) -> SliceMap:
         )
     for index, raw in enumerate(data.get('spine', [])):
         where = f'[[spine]] #{index + 1}'
-        _check_keys(raw, _SPINE_KEYS, _SPINE_KEYS, where)
+        _check_keys(raw, _SPINE_KEYS | role, _SPINE_KEYS | role, where)
         paths = tuple(_repo_path(p, f'{where} paths') for p in _strings(raw['paths'], where, allow_empty=False))
         nodes.append(
             Node(
                 name=raw['name'],
                 kind='spine',
+                role=raw.get('role', ''),
                 paths=paths,
                 may_depend_on=_strings(raw['may_depend_on'], f'{where} may_depend_on'),
             )
         )
 
     names = [n.name for n in nodes]
+    if any(not isinstance(n, str) or not n.strip() for n in names):
+        raise ConfigError('expected non-empty node names')
     if len(set(names)) != len(names):
         raise ConfigError(f'{SLICES_FILE}: node names must be unique across slices and spine')
     for node in nodes:
@@ -234,10 +293,11 @@ def parse(data: dict) -> SliceMap:
     for index, raw in enumerate(data.get('suppress', [])):
         where = f'[[suppress]] #{index + 1}'
         _check_keys(raw, _SUPPRESS_KEYS, _SUPPRESS_KEYS, where)
-        if raw['rule'] not in SUPPRESSIBLE_RULES:
+        if not all(isinstance(v, str) and v.strip() for v in raw.values()):
+            raise ConfigError(f'{where}: expected non-empty strings')
+        allowed = (SUPPRESSIBLE_RULES - {'SB-04'}) | {'SB-10', 'SB-11'} if python else SUPPRESSIBLE_RULES
+        if raw['rule'] not in allowed:
             raise ConfigError(f'{where}: rule {raw["rule"]!r} cannot be suppressed')
-        if not str(raw['reason']).strip():
-            raise ConfigError(f'{where}: reason must not be empty')
         suppressions.append(Suppression(raw['rule'], raw['from'], raw['to'], raw['reason']))
 
     return SliceMap(
@@ -246,6 +306,7 @@ def parse(data: dict) -> SliceMap:
         ignore=_strings(policy.get('ignore', []), '[policy] ignore'),
         tsconfig=tsconfig,
         suppressions=suppressions,
+        python=_python(data['python'], nodes) if python else None,
     )
 
 
@@ -261,6 +322,12 @@ def dump(data: dict) -> str:
 
     lines = [f'version = {data["version"]}', '', '[policy]']
     lines += [f'{k} = {value(v)}' for k, v in data['policy'].items()]
+    if 'python' in data:
+        lines += ['', '[python]']
+        lines += [f'{k} = {value(v)}' for k, v in data['python'].items() if not isinstance(v, dict)]
+        for key in ('limits', 'review'):
+            lines += ['', f'[python.{key}]']
+            lines += [f'{value(k)} = {value(v)}' for k, v in data['python'].get(key, {}).items()]
     for table in ('slice', 'spine', 'suppress'):
         for entry in data.get(table, []):
             lines += ['', f'[[{table}]]'] + [f'{k} = {value(v)}' for k, v in entry.items()]

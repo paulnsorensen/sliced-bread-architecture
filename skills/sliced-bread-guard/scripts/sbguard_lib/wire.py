@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from . import repo
-from .model import ConfigError
+from .model import SLICES_FILE, ConfigError, load
 
 SKILL_ROOT = Path(__file__).resolve().parents[2]
 VENDOR_DIR = 'tools/sliced-bread-guard'
@@ -22,7 +22,7 @@ def detect(root: Path) -> dict:
     languages = []
     if package or (root / 'tsconfig.json').exists():
         languages.append('typescript')
-    if (root / 'pyproject.toml').exists() or (root / 'setup.py').exists():
+    if (root / 'pyproject.toml').exists() or (root / 'setup.py').exists() or any((root / 'src').rglob('*.py')):
         languages.append('python')
     checkers = sorted(
         {p.name for p in root.glob('.dependency-cruiser*')}
@@ -31,9 +31,12 @@ def detect(root: Path) -> dict:
     )
     hooks_path = repo.git(root, 'config', '--get', 'core.hooksPath', check=False).stdout.strip()
     managers = [m for m in ('.husky', '.pre-commit-config.yaml', 'lefthook.yml') if (root / m).exists()]
+    backend = next(iter(languages), None)
+    if (root / SLICES_FILE).is_file():
+        backend = 'python' if load(root).python else 'typescript'
     return {
         'languages': languages,
-        'supported_backend': 'typescript' if 'typescript' in languages else None,
+        'supported_backend': backend,
         'existing_checkers': checkers,
         'hook_managers': managers,
         'core_hooks_path': hooks_path or None,
@@ -67,7 +70,11 @@ def wire(root: Path, activate: bool) -> tuple[int, list[str]]:
     for source in sources:
         relative = f'{VENDOR_DIR}/{source.relative_to(scripts).as_posix()}'
         ok &= _place(root, relative, source.read_text(encoding='utf8'), source, lines)
-    workflow = templates / 'sliced-bread-guard.yml'
+    python = detect(root)['supported_backend'] == 'python'
+    if python:
+        review = templates / 'review.md'
+        ok &= _place(root, f'{VENDOR_DIR}/review.md', review.read_text(encoding='utf8'), review, lines)
+    workflow = templates / ('python-guard.yml' if python else 'sliced-bread-guard.yml')
     ok &= _place(root, WORKFLOW, workflow.read_text(encoding='utf8'), workflow, lines)
 
     found = detect(root)
@@ -80,7 +87,7 @@ def wire(root: Path, activate: bool) -> tuple[int, list[str]]:
         ok &= placed
         if placed:
             (root / HOOK).chmod(0o755)
-        if activate:
+        if activate and ok:
             repo.git(root, 'config', 'core.hooksPath', '.githooks')
             lines.append('activated: git config core.hooksPath .githooks')
         else:

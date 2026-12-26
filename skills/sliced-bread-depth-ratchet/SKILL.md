@@ -13,6 +13,8 @@ description: >-
 
 # Sliced Bread Depth Ratchet
 
+For Python 3.11+, use the [vendored Python guard](../sliced-bread-guard/references/python.md) instead.
+It measures the same six dimensions plus outgoing dependency count with its own measurement version. Never reuse caps across languages.
 This skill computes six per-slice depth numbers from the TypeScript compiler API.
 It compares each slice with its own committed baseline.
 A change that makes a slice shallower than its baseline is a regression.

@@ -1,0 +1,85 @@
+model Retry 46177fd9 e5d0c007
+
+app App "Wires the run loop to the executor."
+slice Execution "Schedules work. A pending task is eligible, not guaranteed to run."
+slice Graph "Owns task state, attempts and the decision to allow another try."
+
+term Graph.Task "One unit of work. It keeps its identity across attempts."
+term Graph.Attempt "One try of a task. A failed attempt need not end the task."
+term Graph.Disposition "The answer to a failure report, not necessarily a stored task status."
+
+offer Execution.run(Graph.Task)
+offer Graph.start(Graph.Task) -> Graph.Attempt
+offer Graph.settle(Graph.Attempt) -> Graph.Disposition
+offer Graph.markFailed(Graph.Task)
+offer Graph.complete(Graph.Attempt)
+offer Graph.reset(Graph.Task)
+
+call run App -> Execution.run
+call open Execution -> Graph.start
+call decide Execution -> Graph.settle
+call stop Execution -> Graph.markFailed
+call again Execution -> Graph.start
+call finish Execution -> Graph.complete
+
+case first "First failure"
+  given Graph.Task
+  before run stop
+    set stop Graph.Task running -> failed
+  after run open decide
+    why decide "1 of 3 counted. Graph releases the task. Execution chooses when to run it."
+    reply decide pending
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> pending
+
+case last "Third failure"
+  given Graph.Task
+  before run stop
+    set stop Graph.Task running -> failed
+  after run open decide
+    why decide "3 of 3 counted. The task is blocked and keeps its worktree."
+    reply decide blocked
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> blocked
+
+case default "Default limit"
+  given Graph.Task
+  before run stop
+    set stop Graph.Task running -> failed
+  after run open decide
+    why decide "The default is one attempt. The first counted failure ends the task."
+    reply decide failed
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> failed
+
+case unknown "Start unconfirmed"
+  given Graph.Task
+  before ?
+  after run open decide
+    why decide "Start unconfirmed with a limit above one. No write. The same run owns the task."
+    reply decide unknown_start
+    keep decide Graph.Attempt active
+    keep decide Graph.Task running
+
+case startup "Startup failed"
+  given Graph.Task
+  before ?
+  after run open decide
+    why decide "The worker never started. The task fails, but the count stays at 0 of 3."
+    reply decide startup_failed
+    set decide Graph.Attempt active -> startup_failed
+    set decide Graph.Task running -> failed
+
+case retry "Retry succeeds"
+  given Graph.Task
+  before ?
+  after run open decide again finish
+    why decide "1 of 2 counted. With strict mode off, the loop can claim the task again."
+    reply decide pending
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> pending
+    why again "A new try has its own record. The first failure still counts."
+    set again Graph.Task pending -> running
+    why finish "After the merge, Execution marks the task done and closes the second attempt."
+    set finish Graph.Attempt active -> done
+    set finish Graph.Task running -> done

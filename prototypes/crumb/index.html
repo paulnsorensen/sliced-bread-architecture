@@ -1,0 +1,2075 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Crumb · Code as a graph</title>
+    <style>
+      :root {
+        --background: #f7f7f2;
+        --foreground: #1b2925;
+        --card: #fff;
+        --border: #d5dbd6;
+        --success: #007a57;
+        --destructive: #cd4517;
+        --font-sans: Inter, 'Segoe UI', system-ui, sans-serif;
+        --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+        --radius: 12px;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1270px;
+        background: var(--background);
+        padding: clamp(14px, 3.5vw, 40px);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      main {
+        --ink: var(--foreground);
+        --sub: color-mix(in srgb, var(--foreground) 72%, var(--background));
+        --paper: var(--background);
+        --surface: var(--card);
+        --line: var(--border);
+        --focus: color-mix(in srgb, var(--foreground) 43%, var(--success));
+        --warn: color-mix(in srgb, var(--foreground) 38%, var(--destructive));
+        --wash: color-mix(in srgb, var(--success) 7%, var(--card));
+        --alert: color-mix(in srgb, var(--destructive) 7%, var(--card));
+        --mono: var(--font-mono);
+        color: var(--ink);
+        font: 14px/1.43 var(--font-sans);
+      }
+      main :is(h1, h2, p, figure) {
+        margin: 0;
+      }
+      button,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button,
+      select,
+      summary {
+        cursor: pointer;
+      }
+      button,
+      select {
+        border: none;
+        background: transparent;
+        padding: 0;
+      }
+      button:focus-visible,
+      summary:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+      button:disabled,
+      select:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button:hover:not(:disabled),
+      summary:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      button {
+        text-align: left;
+      }
+      select {
+        color: var(--ink);
+        background: var(--paper);
+        max-width: 100%;
+        font-size: 13px;
+        padding: 3px;
+        font-weight: 580;
+      }
+      header,
+      .controls,
+      nav,
+      .bar,
+      .brand,
+      #answer,
+      #actions,
+      .fact,
+      .quick,
+      .foot,
+      .picked {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        min-height: 40px;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .brand {
+        font:
+          600 23px/1 Georgia,
+          serif;
+        letter-spacing: -1px;
+        gap: 7px;
+        margin-right: 4px;
+      }
+      .brand svg {
+        color: var(--focus);
+      }
+      #scope,
+      #mode,
+      .kicker,
+      .place,
+      .number,
+      .sig,
+      code,
+      .meta,
+      .badge,
+      #message,
+      textarea {
+        font: 12px/1.5 var(--mono);
+      }
+      #scope,
+      #mode,
+      .kicker,
+      .meta,
+      #message,
+      figcaption,
+      .place {
+        color: var(--sub);
+      }
+      #scope,
+      #mode {
+        font-size: 11px;
+      }
+      #scenario {
+        margin-left: auto;
+        max-width: 52%;
+      }
+      .controls {
+        justify-content: space-between;
+        border-bottom: 1px solid var(--line);
+        margin: 6px 0 16px;
+        gap: 6px;
+      }
+      nav {
+        gap: 17px;
+      }
+      nav button,
+      .bar button,
+      #actions button,
+      #swap,
+      .quick button,
+      .trace {
+        font-size: 13px;
+        font-weight: 550;
+      }
+      #lens button {
+        color: var(--sub);
+        padding: 10px 0 9px;
+        border-bottom: 2px solid transparent;
+      }
+      #lens [aria-pressed='true'] {
+        color: var(--focus);
+        border-color: var(--focus);
+      }
+      #version {
+        gap: 0;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        overflow: hidden;
+      }
+      #version button {
+        padding: 4px 10px;
+        font-size: 12px;
+        color: var(--sub);
+      }
+      #version [aria-pressed='true'],
+      #draw,
+      #swap {
+        background: var(--ink);
+        color: var(--paper);
+      }
+      #version button:focus-visible {
+        outline-offset: -3px;
+      }
+      #answer {
+        justify-content: space-between;
+        min-height: 64px;
+        margin-bottom: 18px;
+        gap: 20px;
+      }
+      h1 {
+        font:
+          500 clamp(23px, 3.7vw, 33px)/1.12 Georgia,
+          serif;
+        letter-spacing: -0.7px;
+        overflow-wrap: anywhere;
+      }
+      #answer p {
+        color: var(--sub);
+        font-size: 13px;
+        max-width: 82ch;
+        line-height: 1.45;
+        margin-top: 6px;
+      }
+      #swap,
+      #draw {
+        border-radius: 7px;
+        padding: 9px 14px;
+        text-align: center;
+        white-space: nowrap;
+      }
+      #workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
+      }
+      .left,
+      .right,
+      #answer > div {
+        min-width: 0;
+      }
+      figure {
+        border: 1px solid var(--line);
+        background: var(--surface);
+        border-radius: var(--radius);
+        padding: 16px;
+      }
+      #diagram {
+        isolation: isolate;
+      }
+      figcaption {
+        font-size: 12px;
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+        margin-top: 10px;
+      }
+      .owners {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+      }
+      .owner {
+        min-width: 0;
+        border-left: 2px solid var(--line);
+        padding-left: 10px;
+        font-size: 12px;
+        color: var(--sub);
+        overflow-wrap: anywhere;
+      }
+      .owner b {
+        color: var(--ink);
+        font-size: 14px;
+        margin-right: 7px;
+      }
+      .owner .kicker {
+        font-size: 11px;
+      }
+      .owner p {
+        margin-top: 2px;
+        line-height: 1.38;
+      }
+      .step,
+      .item {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        overflow-wrap: anywhere;
+        padding: 11px 14px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: var(--surface);
+        font-size: 13px;
+      }
+      button:is(.step, .item):hover:not(:disabled) {
+        text-decoration: none;
+        border-color: var(--sub);
+      }
+      .step[aria-pressed='true'],
+      .item[aria-pressed='true'] {
+        border-color: var(--focus);
+        box-shadow: inset 3px 0 var(--focus);
+        background: var(--wash);
+      }
+      .step.skipped {
+        border-style: dashed;
+        color: var(--sub);
+      }
+      .step.missing {
+        border-color: var(--warn);
+        background: var(--alert);
+      }
+      .step.missing[aria-pressed='true'] {
+        box-shadow: inset 3px 0 var(--warn);
+      }
+      .nodehead,
+      .route,
+      .byline {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .nodehead,
+      .byline {
+        justify-content: space-between;
+      }
+      .route {
+        min-width: 0;
+        align-items: center;
+      }
+      .route b {
+        font: 600 15px/1.35 var(--mono);
+        letter-spacing: -0.45px;
+      }
+      .number {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        padding: 1px 5px;
+        border-radius: 5px;
+        font-weight: 600;
+      }
+      .changed,
+      #message.error,
+      .warning,
+      .failed .outcome,
+      .missing .outcome {
+        color: var(--warn);
+      }
+      .number.changed {
+        background: var(--alert);
+        border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+      }
+      .outcome {
+        font-weight: 600;
+        font-size: 12px;
+      }
+      .byline {
+        font: 11px/1.4 var(--mono);
+        color: var(--sub);
+        margin-top: 8px;
+      }
+      .fields {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 3px 12px;
+        align-items: baseline;
+        margin-top: 8px;
+      }
+      .fields > .key {
+        font-size: 12px;
+        color: var(--sub);
+      }
+      .fields code {
+        font-size: 12px;
+        font-weight: 550;
+      }
+      .fields small {
+        font-size: 12px;
+        color: var(--sub);
+      }
+      .fields small:not(:first-child) {
+        margin-left: 3px;
+      }
+      .reason {
+        display: block;
+        margin-top: 7px;
+        color: var(--sub);
+        font-size: 12px;
+      }
+      .track,
+      .fork {
+        --wire: color-mix(in srgb, var(--ink) 52%, var(--surface));
+        position: relative;
+      }
+      .track {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+      }
+      .lead {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 20px;
+        isolation: isolate;
+      }
+      .lead:before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-left: 1.5px solid var(--wire);
+        z-index: -1;
+      }
+      .lead:after {
+        content: '';
+        position: absolute;
+        bottom: 1px;
+        border: solid var(--wire);
+        border-width: 0 1.5px 1.5px 0;
+        padding: 2.5px;
+        transform: rotate(45deg);
+      }
+      .lead.muted:before {
+        border-left-style: dashed;
+      }
+      .lead.muted:after {
+        display: none;
+      }
+      .lead span {
+        color: var(--sub);
+        font-size: 12px;
+        font-weight: 550;
+        background: var(--surface);
+        padding: 0 7px;
+        margin: 8px 0 12px;
+      }
+      .fork {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        align-items: start;
+        padding-top: 14px;
+      }
+      .fork:before,
+      .fork:after {
+        content: '';
+        position: absolute;
+        top: 0;
+        height: 14px;
+        box-sizing: border-box;
+      }
+      .fork:before {
+        left: calc(25% - 4px);
+        right: 50%;
+        border-right: 1.5px solid var(--wire);
+        border-bottom: 1.5px dashed var(--wire);
+      }
+      .fork:after {
+        left: 50%;
+        right: calc(25% - 4px);
+        border-bottom: 1.5px solid var(--wire);
+      }
+      .ghost,
+      .empty {
+        padding: 10px;
+        color: var(--sub);
+        font-size: 13px;
+      }
+      .ghost {
+        margin-top: 6px;
+        border-left: 2px solid var(--line);
+      }
+      #inspector {
+        margin-top: 14px;
+      }
+      .picked,
+      .fact {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .picked h2 {
+        font-size: 15px;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+      }
+      .picked .kicker {
+        font-size: 11px;
+      }
+      #inspector p,
+      .topic p {
+        font-size: 13px;
+        margin-top: 5px;
+        color: var(--sub);
+      }
+      .quick {
+        gap: 7px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+      .quick button,
+      .bar button,
+      .trace {
+        color: var(--focus);
+        font-weight: 600;
+      }
+      .quick button {
+        font: 12px/1.4 var(--mono);
+        border: 1px solid var(--line);
+        padding: 3px 7px;
+        border-radius: 5px;
+        overflow-wrap: anywhere;
+      }
+      .quick button[aria-pressed='true'] {
+        background: var(--wash);
+        border-color: var(--focus);
+      }
+      .topic + .topic {
+        margin-top: 16px;
+      }
+      .topic {
+        font-size: 13px;
+      }
+      .topic strong {
+        font-size: 15px;
+        margin-right: 6px;
+      }
+      .item {
+        margin-top: 9px;
+      }
+      .item .reason {
+        color: var(--ink);
+        font-size: 13px;
+        margin: 4px 0;
+      }
+      #diagram {
+        container-type: inline-size;
+      }
+      @container (max-width:510px) {
+        .owners {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 7px;
+          margin-bottom: 12px;
+        }
+        .owner {
+          display: grid;
+          grid-template-columns: minmax(76px, 28%) 1fr;
+          gap: 7px;
+          align-items: baseline;
+          padding-left: 7px;
+        }
+        .owner .kicker {
+          display: block;
+          line-height: 1.2;
+        }
+        .owner p {
+          margin-top: 0;
+        }
+        .step,
+        .item {
+          padding: 10px;
+        }
+        .fields {
+          column-gap: 9px;
+        }
+        .route b {
+          font-size: 14px;
+        }
+        .fork {
+          display: block;
+          padding: 0 0 0 12px;
+        }
+        .fork:before,
+        .fork:after {
+          display: none;
+        }
+        .fork .track {
+          justify-items: start;
+        }
+        .fork .lead {
+          padding-left: 8px;
+        }
+        .fork .lead span {
+          margin: 0;
+        }
+        .fork .lead:before {
+          border: 0;
+          border-bottom: 1.5px solid var(--wire);
+          height: 50%;
+          width: 20px;
+          left: -12px;
+        }
+        .fork .lead.muted:before {
+          border-bottom-style: dashed;
+        }
+        .fork .lead:after {
+          display: none;
+        }
+        .fork .track:after {
+          position: absolute;
+          content: '';
+          top: 0;
+          left: -12px;
+          height: 100%;
+          border-left: 1.5px solid var(--wire);
+        }
+        .fork .track:last-child:after {
+          height: 16px;
+        }
+        .fork .lead:first-child {
+          min-height: 32px;
+        }
+        .fork .track:first-child:after {
+          top: -6px;
+          height: calc(100% + 6px);
+        }
+      }
+      .facts {
+        margin-top: 10px;
+      }
+      .fact {
+        padding: 5px 0;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .fact code,
+      .sig {
+        overflow-wrap: anywhere;
+      }
+      .bar {
+        flex-wrap: wrap;
+        font-size: 13px;
+        font-weight: 600;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .bar button {
+        margin-left: auto;
+      }
+      #reset:not([hidden]) + #edit {
+        margin-left: 3px;
+      }
+      #inspector,
+      .kicker,
+      .fact,
+      .topic,
+      #scope {
+        overflow-wrap: anywhere;
+      }
+      #message:empty {
+        display: none;
+      }
+      #source {
+        display: block;
+        resize: vertical;
+        width: 100%;
+        border-radius: var(--radius);
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink);
+        padding: 12px 14px;
+        font: 13px/1.55 var(--mono);
+        white-space: pre;
+        tab-size: 2;
+        overflow: auto;
+      }
+      #source:not([readonly]) {
+        border-color: var(--focus);
+      }
+      #actions {
+        margin: 6px 0 0;
+      }
+      #message {
+        margin-top: 6px;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        margin-top: 14px;
+        padding-top: 10px;
+        font-size: 13px;
+      }
+      details p {
+        margin-top: 8px;
+      }
+      summary {
+        font-weight: 560;
+      }
+      #evidence {
+        overflow-wrap: anywhere;
+      }
+      #evidence code {
+        display: block;
+        margin: 6px 0;
+      }
+      #evidence a {
+        color: var(--focus);
+      }
+      @media (min-width: 1010px) {
+        #workspace {
+          grid-template-columns: minmax(0, 1.6fr) minmax(340px, 1fr);
+          gap: 32px;
+        }
+        #source {
+          min-height: 166px;
+        }
+        #answer {
+          margin: 24px 0;
+        }
+      }
+      @media (max-width: 595px) {
+        header {
+          gap: 5px;
+        }
+        #scope {
+          display: none;
+        }
+        .controls {
+          flex-wrap: wrap;
+          gap: 10px;
+          padding: 0 0 10px;
+          margin-bottom: 14px;
+        }
+        #lens {
+          width: 100%;
+          justify-content: space-between;
+          border-bottom: 1px solid var(--line);
+        }
+        #version {
+          width: 100%;
+        }
+        #version button {
+          flex: 1;
+          text-align: center;
+          padding: 5px 4px;
+        }
+        #answer {
+          align-items: start;
+          flex-direction: column;
+          gap: 10px;
+          margin-bottom: 12px;
+        }
+        #swap {
+          padding: 7px 12px;
+        }
+        figure {
+          padding: 12px;
+        }
+        .brand {
+          font-size: 21px;
+        }
+        .brand svg {
+          width: 20px;
+        }
+        #scenario,
+        #example {
+          max-width: 47%;
+          font-size: 12px;
+        }
+        #scenario {
+          max-width: 44%;
+        }
+        #mode {
+          font-size: 10px;
+        }
+        #source {
+          font-size: 12px;
+        }
+      }
+      #source[readonly] {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      #inspector .coverage {
+        margin-top: 10px;
+      }
+      .coverage select {
+        font-size: 12px;
+        max-width: 100%;
+      }
+      #evidence a {
+        text-underline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 7 12 2 21 7 12 12zM3 12l9 5 9-5M3 17l9 5 9-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linejoin="round"
+            /></svg
+          >Crumb
+        </div>
+        <select id="example" aria-label="Model"></select>
+        <span id="scope"></span>
+        <select id="scenario" aria-label="Case"></select>
+      </header>
+      <div class="controls">
+        <nav id="lens" aria-label="View">
+          <button>Steel thread</button><button>Crusts</button><button>Domain terms</button>
+        </nav>
+        <nav id="version" aria-label="Revision">
+          <button>Before</button><button>Diff</button><button>After</button>
+        </nav>
+      </div>
+      <section id="answer" aria-live="polite">
+        <div>
+          <h1></h1>
+          <p></p>
+        </div>
+        <button id="swap"></button>
+      </section>
+      <div id="workspace">
+        <div class="left">
+          <figure>
+            <div id="diagram"></div>
+            <figcaption id="legend"></figcaption>
+          </figure>
+          <section id="inspector"></section>
+        </div>
+        <div class="right">
+          <section id="code">
+            <div class="bar">
+              <label for="source">Crumb source</label><span id="mode"></span
+              ><button id="reset" hidden>Reset</button><button id="edit">Edit model</button>
+            </div>
+            <textarea
+              id="source"
+              readonly
+              rows="5"
+              spellcheck="false"
+              autocomplete="off"
+              autocapitalize="off"
+              aria-describedby="message"
+            ></textarea>
+            <div id="message" role="status"></div>
+            <div id="actions" hidden>
+              <button id="draw">Draw model</button><button id="cancel">Cancel</button>
+            </div>
+          </section>
+          <details id="guide">
+            <summary>How to read and write Crumb</summary>
+            <p>
+              Name a model and two revisions. Give each owner a role (<code>slice</code>,
+              <code>entry</code>, <code>app</code> or <code>adapter</code>) and a short purpose.
+            </p>
+            <p>
+              <code>term A.X</code> defines X inside A. <code>offer A.f(B.Y) → A.X</code> describes
+              a public operation on A’s crust, its public interface.
+              <code>call id B → A.f</code> names a crossing, not a recorded run. Type
+              <code>-&gt;</code> for arrows.
+            </p>
+            <p>
+              <code>case</code> names an example. <code>given</code> supplies starting terms.
+              <code>before</code> and <code>after</code> order call IDs. Use
+              <code>before ?</code> when earlier behavior is unknown.
+            </p>
+            <p>
+              <code>fail x → y</code> stops the main path at x without its output, then tries y. A
+              missing input stops that path. The checker tracks term availability, not object
+              identity, concurrency or real execution.
+            </p>
+            <p>
+              Under a path, attach <code>why</code>, <code>reply</code>, <code>set</code> or
+              <code>keep</code> to a call ID. A return is not a write. <code>keep</code> explicitly
+              records no change. Omission is not evidence.
+            </p>
+            <p>
+              One declaration per line. Declare names before use. Use up to eight distinct calls on
+              each path. Give two calls to the same operation different IDs. This sketch compares
+              cases over one contract inventory, not the inventories of two repositories.
+            </p>
+          </details>
+          <div id="evidence"></div>
+        </div>
+      </div>
+    </main>
+    <script id="crumb-model">
+      // Keep these examples in sync with checkout.crumb and retry.crumb for offline use.
+      const examples = {
+        checkout: `model Checkout base patch
+
+slice Orders "Keeps the order and coordinates checkout."
+slice Stock "Reserves stock and releases holds."
+slice Billing "Collects payment and issues receipts."
+
+term Orders.Order "A customer's request to buy the items."
+term Stock.Hold "A reservation, created only when reserve succeeds."
+term Billing.Receipt "Evidence of an accepted charge."
+
+offer Stock.reserve(Orders.Order) -> Stock.Hold
+offer Stock.release(Stock.Hold)
+offer Stock.inspect(Stock.Hold)
+offer Billing.charge(Orders.Order) -> Billing.Receipt
+
+call hold Orders -> Stock.reserve
+call pay Orders -> Billing.charge
+call undo Orders -> Stock.release
+
+case decline "Card declined"
+  given Orders.Order
+  fail pay -> undo
+  before hold pay
+  after pay hold
+
+case paid "Payment accepted"
+  given Orders.Order
+  before hold pay
+  after pay hold`,
+        retry: `model Retry 46177fd9 e5d0c007
+
+app App "Wires the run loop to the executor."
+slice Execution "Schedules work. A pending task is eligible, not guaranteed to run."
+slice Graph "Owns task state, attempts and the decision to allow another try."
+
+term Graph.Task "One unit of work. It keeps its identity across attempts."
+term Graph.Attempt "One try of a task. A failed attempt need not end the task."
+term Graph.Disposition "The answer to a failure report, not necessarily a stored task status."
+
+offer Execution.run(Graph.Task)
+offer Graph.start(Graph.Task) -> Graph.Attempt
+offer Graph.settle(Graph.Attempt) -> Graph.Disposition
+offer Graph.markFailed(Graph.Task)
+offer Graph.complete(Graph.Attempt)
+offer Graph.reset(Graph.Task)
+
+call run App -> Execution.run
+call open Execution -> Graph.start
+call decide Execution -> Graph.settle
+call stop Execution -> Graph.markFailed
+call again Execution -> Graph.start
+call finish Execution -> Graph.complete
+
+case first "First failure"
+  given Graph.Task
+  before run stop
+    set stop Graph.Task running -> failed
+  after run open decide
+    why decide "1 of 3 counted. Graph releases the task. Execution chooses when to run it."
+    reply decide pending
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> pending
+
+case last "Third failure"
+  given Graph.Task
+  before run stop
+    set stop Graph.Task running -> failed
+  after run open decide
+    why decide "3 of 3 counted. The task is blocked and keeps its worktree."
+    reply decide blocked
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> blocked
+
+case default "Default limit"
+  given Graph.Task
+  before run stop
+    set stop Graph.Task running -> failed
+  after run open decide
+    why decide "The default is one attempt. The first counted failure ends the task."
+    reply decide failed
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> failed
+
+case unknown "Start unconfirmed"
+  given Graph.Task
+  before ?
+  after run open decide
+    why decide "Start unconfirmed with a limit above one. No write. The same run owns the task."
+    reply decide unknown_start
+    keep decide Graph.Attempt active
+    keep decide Graph.Task running
+
+case startup "Startup failed"
+  given Graph.Task
+  before ?
+  after run open decide
+    why decide "The worker never started. The task fails, but the count stays at 0 of 3."
+    reply decide startup_failed
+    set decide Graph.Attempt active -> startup_failed
+    set decide Graph.Task running -> failed
+
+case retry "Retry succeeds"
+  given Graph.Task
+  before ?
+  after run open decide again finish
+    why decide "1 of 2 counted. With strict mode off, the loop can claim the task again."
+    reply decide pending
+    set decide Graph.Attempt active -> failed
+    set decide Graph.Task running -> pending
+    why again "A new try has its own record. The first failure still counts."
+    set again Graph.Task pending -> running
+    why finish "After the merge, Execution marks the task done and closes the second attempt."
+    set finish Graph.Attempt active -> done
+    set finish Graph.Task running -> done`,
+      }
+
+      // A value is available by qualified term, not by unqualified spelling.
+      function compile(text) {
+        const units = new Map(),
+          terms = new Map(),
+          offers = new Map(),
+          calls = new Map(),
+          cases = new Map()
+        let model,
+          group,
+          side,
+          line = 0
+        function check(ok, message) {
+          if (!ok) throw new Error('Line ' + line + ': ' + message)
+        }
+        function add(table, key, row) {
+          check(!table.has(key), key + ' is already declared.')
+          table.set(key, { ...row, id: key, line })
+          return table.get(key)
+        }
+        function owner(name) {
+          const id = name.split('.')[0]
+          check(units.has(id), 'Declare the owner ' + id + ' first.')
+          return id
+        }
+        function term(name) {
+          check(terms.has(name), 'Unknown term: ' + name + '. Use Owner.Name.')
+          return name
+        }
+        function ref(id) {
+          check(calls.has(id), 'Unknown call: ' + id + '.')
+          return id
+        }
+        const lines = text.split(/\r?\n/)
+        check(
+          text.length <= 24000 && lines.length <= 300,
+          'This sketch supports up to 300 lines and 24,000 characters.',
+        )
+        for (let i = 0; i < lines.length; i++) {
+          line = i + 1
+          const s = lines[i].trim()
+          if (!s || s.startsWith('#')) continue
+          let m
+          if (!model) {
+            m = /^model (\w+) ([\w.-]+) ([\w.-]+)$/.exec(s)
+            check(
+              m && m[2] !== m[3],
+              'Start with model Name base head. Use two different revision names.',
+            )
+            model = {
+              name: m[1],
+              before: m[2],
+              after: m[3],
+              units,
+              terms,
+              offers,
+              calls,
+              cases,
+              lines,
+            }
+          } else if ((m = /^case (\w+) "([^"]+)"$/.exec(s))) {
+            group = add(cases, m[1], { title: m[2], given: [] })
+            side = null
+          } else if (!group) {
+            if ((m = /^(slice|app|entry|adapter) (\w+) "([^"]+)"$/.exec(s))) {
+              add(units, m[2], { kind: m[1], note: m[3] })
+            } else if ((m = /^term (\w+\.\w+) "([^"]+)"$/.exec(s))) {
+              add(terms, m[1], { owner: owner(m[1]), note: m[2] })
+            } else if ((m = /^offer (\w+\.\w+)\(([\w.]+)?\)(?: -> ([\w.]+))?$/.exec(s))) {
+              add(offers, m[1], {
+                owner: owner(m[1]),
+                input: m[2] && term(m[2]),
+                output: m[3] && term(m[3]),
+              })
+            } else if ((m = /^call (\w+) (\w+) -> (\w+\.\w+)$/.exec(s))) {
+              check(m[1] !== 'given', 'Use a call ID other than given.')
+              const op = offers.get(m[3])
+              check(op, m[3] + ' is not offered. Calls can only target a public operation.')
+              check(owner(m[2]) !== op.owner, 'A crossing must connect different owners.')
+              add(calls, m[1], { caller: m[2], op })
+            } else check(false, 'Expected an owner, term, offer, call or case.')
+          } else if (!side && (m = /^given ([\w.]+(?: +[\w.]+)*)$/.exec(s))) {
+            check(!group.given.length, 'List all starting terms on one given line.')
+            group.given = m[1].split(/ +/).map(term)
+          } else if (!side && (m = /^fail (\w+) -> (\w+)$/.exec(s))) {
+            check(!group.fail, 'Use one failure per case.')
+            group.fail = ref(m[1])
+            group.recover = ref(m[2])
+          } else if ((m = /^(before|after) (\?|\w+(?: +\w+)*)$/.exec(s))) {
+            check(!group[m[1]], 'One ' + m[1] + ' path per case.')
+            const unknown = m[2] === '?'
+            check(!unknown || m[1] === 'before', 'Only the earlier path may be unknown.')
+            const path = unknown ? [] : m[2].split(/ +/).map(ref)
+            check(
+              path.length <= 8 && new Set(path).size === path.length,
+              'Use up to eight different call IDs. Give repeated calls distinct IDs.',
+            )
+            if (!unknown && group.fail)
+              check(
+                path.includes(group.fail) && !path.includes(group.recover),
+                'The failing call must be on the path. Its recovery must be separate.',
+              )
+            side = group[m[1]] = { path, unknown, line, facts: new Map() }
+          } else {
+            check(
+              side && !side.unknown,
+              'Put effects under a known path and declarations above the cases.',
+            )
+            const a =
+              /^why (\w+) "([^"]+)"$/.exec(s) ||
+              /^reply (\w+) (\w+)$/.exec(s) ||
+              /^set (\w+) ([\w.]+) (\w+) -> (\w+)$/.exec(s) ||
+              /^keep (\w+) ([\w.]+) (\w+)$/.exec(s)
+            check(a, 'Expected why, reply, set or keep followed by a call ID and its effect.')
+            const [, id, value, from, to] = a
+            check(side.path.includes(id) || id === group.recover, id + ' is not on this path.')
+            const f = side.facts.get(id) || { changes: [] }
+            if (from) {
+              check(
+                terms.get(term(value)).owner === calls.get(id).op.owner,
+                'Only the term owner may set or keep ' + value + '.',
+              )
+              check(
+                !f.changes.some((e) => e.term === value),
+                'Conflicting effects on ' + value + ' at ' + id + '.',
+              )
+              f.changes.push({ term: value, from, to })
+            } else {
+              const k = s.split(' ')[0]
+              check(!f[k], 'Duplicate ' + k + ' at ' + id + '.')
+              if (k === 'reply')
+                check(
+                  calls.get(id).op.output,
+                  'Declare an output for ' + id + ' before describing its reply.',
+                )
+              f[k] = value
+            }
+            side.facts.set(id, f)
+          }
+        }
+        check(cases.size, 'Add a case with before and after paths.')
+        for (const c of cases.values()) {
+          line = c.line
+          check(
+            c.before && c.after,
+            'Each case needs before and after. Use before ? for missing evidence.',
+          )
+          for (const k of ['before', 'after']) {
+            const v = c[k]
+            if (v.unknown) {
+              v.steps = []
+              continue
+            }
+            line = v.line
+            v.steps = walk(c, v)
+            for (const id of v.facts.keys())
+              check(
+                v.steps.some((s) => s.id === id),
+                'This path never reaches ' + id + '.',
+              )
+            for (const row of v.steps) {
+              if (row.kind !== 'ok')
+                check(
+                  !row.effect.reply && !row.effect.changes.length,
+                  'Do not assign an outcome to ' + row.id + ' on this ' + row.kind + ' step.',
+                )
+            }
+          }
+        }
+        return model
+
+        // One straight path and one possible recovery. No code is executed.
+        function walk(c, v) {
+          const values = new Map(c.given.map((x) => [x, 'given']))
+          let stop = false
+          const result = []
+          function visit(id, recovery) {
+            const call = calls.get(id),
+              { input, output } = call.op
+            const source = values.get(input)
+            const kind = stop
+              ? 'skipped'
+              : input && !source
+                ? 'missing'
+                : id === c.fail
+                  ? 'failed'
+                  : 'ok'
+            const effect = v.facts.get(id) || { changes: [] }
+            const row = { ...call, kind, source, effect, recovery }
+            if (kind === 'ok' && output) values.set(output, id)
+            if (kind !== 'ok') stop = true
+            result.push(row)
+          }
+          for (const id of v.path) visit(id, false)
+          if (c.fail && result.some((s) => s.kind === 'failed')) {
+            stop = false
+            visit(c.recover, true)
+          }
+          return result
+        }
+      }
+    </script>
+    <script>
+      const $ = (s) => document.querySelector(s)
+      const values = (m) => [...m.values()]
+      function el(tag, cls, text) {
+        const e = document.createElement(tag)
+        if (cls) e.className = cls
+        if (text != null) e.textContent = text
+        return e
+      }
+      function btn(cls, text, fn, selected) {
+        const b = el('button', cls, text)
+        b.type = 'button'
+        if (selected != null) b.setAttribute('aria-pressed', String(selected))
+        b.onclick = fn
+        return b
+      }
+      function name(id) {
+        const short = id?.split('.').pop()
+        if (
+          m?.terms.has(id) &&
+          [...m.terms.keys()].some((k) => k !== id && k.split('.').pop() === short)
+        )
+          return id
+        return short
+      }
+      const example = $('#example'),
+        scenario = $('#scenario'),
+        diagram = $('#diagram'),
+        source = $('#source')
+      const lens = $('#lens'),
+        version = $('#version'),
+        inspect = $('#inspector')
+      const original = new Map(Object.entries(examples))
+      let m,
+        c,
+        rev = 1,
+        view = 0,
+        callId,
+        focusOp,
+        focusTerm,
+        editing = false,
+        activeSource = ''
+      const phase = () => (rev === 0 ? 'before' : 'after')
+      function side() {
+        return c[phase()]
+      }
+      function loadModel(s, keep = false, next = compile(s)) {
+        const prev = keep && c && c.id
+        m = next
+        activeSource = s
+        scenario.replaceChildren(...values(m.cases).map((item) => new Option(item.title, item.id)))
+        scenario.value = m.cases.has(prev) ? prev : values(m.cases)[0].id
+        setCase(keep)
+      }
+      function setCase(keep) {
+        c = m.cases.get(scenario.value)
+        const rows = side().steps
+        const main =
+          rows.find((s) => s.kind === 'missing') ||
+          rows.find((s) => s.effect.why) ||
+          rows.find((s) => s.kind === 'failed') ||
+          rows.at(-1)
+        const row = (keep && rows.find((s) => s.id === callId)) || main
+        callId = row?.id
+        focusOp = row?.op.id
+        focusTerm = row?.effect.changes[0]?.term || row?.op.input || row?.op.output
+        paint()
+      }
+      function choose(id, jump = false) {
+        const call = m.calls.get(id)
+        callId = id
+        focusOp = call.op.id
+        focusTerm =
+          side().steps.find((s) => s.id === id)?.effect.changes[0]?.term ||
+          call.op.input ||
+          call.op.output
+        if (jump) view = 0
+        paint()
+        const b = $('#diagram [aria-pressed=true]')
+        if (b) b.focus({ preventScroll: true })
+      }
+      function pickOp(op) {
+        const row =
+          side().steps.find((s) => s.op.id === op.id && s.id === callId) ||
+          side().steps.find((s) => s.op.id === op.id)
+        callId = row?.id
+        focusOp = op.id
+        focusTerm = op.input || op.output
+        view = 1
+        paint()
+        $('#diagram [aria-pressed=true]')?.focus({ preventScroll: true })
+      }
+      function pickTerm(t) {
+        focusTerm = t
+        view = 2
+        paint()
+        $('#diagram [aria-pressed=true]')?.focus({ preventScroll: true })
+      }
+      function diff() {
+        const a = c.before,
+          b = c.after
+        if (a.unknown) return { known: false, old: new Map(), removed: [] }
+        const old = new Map(a.steps.map((v, i) => [v.id, { ...v, index: i }]))
+        const orderChanged = a.path.some((id, i) => b.path.includes(id) && b.path.indexOf(id) !== i)
+        const removed = a.steps.filter((s) => !b.steps.some((y) => y.id === s.id))
+        const added = b.steps.filter((s) => !old.has(s.id))
+        return { known: true, old, removed, added, orderChanged }
+      }
+      function headline(delta) {
+        const v = side(),
+          bad = v.steps.find((s) => s.kind === 'missing')
+        const prior = c.before.steps.find((s) => s.kind === 'missing')
+        const error = (s) => s.op.id + ' needs ' + s.op.input + '.'
+        const failed = v.steps.find((s) => s.kind === 'failed')
+        const undo = v.steps.find((s) => s.recovery)
+        const decision = v.steps.find((s) => s.effect.why)
+        const visibleChange = rev === 1 && delta.known
+        const effects = v.steps.flatMap((s) => s.effect.changes)
+        let title, sub
+        if (v.unknown) {
+          title = 'Earlier path not traced.'
+          sub = 'This case has no baseline. Missing evidence does not mean that nothing happened.'
+        } else if (bad) {
+          const producer = v.steps.find((s) => s.op.output === bad.op.input && s.kind !== 'ok')
+          title = name(bad.op.id) + ' has no ' + name(bad.op.input) + '.'
+          title = title[0].toUpperCase() + title.slice(1)
+          sub =
+            error(bad) +
+            (producer && failed && producer.kind === 'skipped'
+              ? ' ' + failed.op.id + ' fails before ' + producer.op.id + ' can supply it.'
+              : ' No earlier step supplies that input.')
+          if (
+            visibleChange &&
+            !prior &&
+            c.before.steps.some((s) => s.id === bad.id && s.kind === 'ok')
+          )
+            sub += ' The earlier order worked.'
+        } else if (undo) {
+          title = undo.op.input
+            ? name(undo.op.id) + ' has its ' + name(undo.op.input) + '.'
+            : 'The recovery can run.'
+          title = title[0].toUpperCase() + title.slice(1)
+          sub =
+            undo.source === 'given'
+              ? 'The case supplies the input.'
+              : undo.source
+                ? m.calls.get(undo.source).op.id +
+                  ' supplies ' +
+                  undo.op.input +
+                  ' before ' +
+                  failed.op.id +
+                  ' fails.'
+                : undo.op.id + ' needs no input.'
+          if (visibleChange && prior) sub += ' Previously, ' + prior.op.input + ' was unavailable.'
+        } else if (effects.length) {
+          const f = effects.at(-1)
+          title = name(f.term) + (f.to ? ' changes to ' + f.to : ' stays ' + f.from) + '.'
+          sub =
+            v.steps.filter((s) => s.effect.why).at(-1)?.effect.why ||
+            'The model records this effect on ' + f.term + '.'
+        } else {
+          title =
+            visibleChange && delta.orderChanged && !delta.added.length && !delta.removed.length
+              ? 'Same calls, different order.'
+              : 'The path has its inputs.'
+          sub =
+            decision?.effect.why ||
+            'Every modeled input is available. This does not establish that the code ran.'
+        }
+        $('#answer h1').textContent = title
+        $('#answer p').textContent = sub
+        const allow =
+          m.calls.get('hold')?.op.id === 'Stock.reserve' &&
+          m.calls.get('pay')?.op.id === 'Billing.charge' &&
+          example.value === 'checkout' &&
+          c.after.path.length === 2 &&
+          c.after.path.includes('hold') &&
+          c.after.path.includes('pay') &&
+          !editing &&
+          rev !== 0 &&
+          !c.after.facts.size &&
+          c.given.includes('Orders.Order')
+        $('#swap').hidden = !allow
+        $('#swap').textContent = c.after.path[0] === 'pay' ? 'Reserve first' : 'Charge first'
+      }
+      function label(s) {
+        if (s.kind === 'failed') return '× failed'
+        if (s.kind === 'skipped') return 'not reached'
+        if (s.kind === 'missing') return 'blocked · missing ' + name(s.op.input)
+        if (s.effect.reply) return 'returns ' + s.effect.reply
+        if (s.recovery) return 'recovery ready'
+        if (s.op.output) return 'supplies ' + name(s.op.output)
+        if (s.effect.changes.length)
+          return s.effect.changes.some((f) => f.to) ? 'changes state' : 'state kept'
+        return s.op.input ? 'input available' : 'no input required'
+      }
+      function field(grid, key, value, detail) {
+        const cell = el('span')
+        if (value) cell.append(el('code', '', value))
+        if (value && detail) cell.append(' ')
+        if (detail) cell.append(el('small', '', detail))
+        grid.append(el('span', 'key', key), cell)
+      }
+      function stateText(f) {
+        return f.from + (f.to ? ' → ' + f.to : ' · no write')
+      }
+      function supplier(s, v) {
+        if (!s.op.input) return 'None declared'
+        if (s.kind === 'skipped') return 'not used'
+        if (s.source === 'given') return 'given'
+        if (s.source) return 'from ' + s.source + ' · ' + m.calls.get(s.source).op.id
+        const producer = v.steps.find(
+          (p) => p.op.output === s.op.input && p.kind !== 'ok' && p !== s,
+        )
+        if (!producer) return 'no earlier supplier'
+        return (
+          '· ' +
+          producer.op.id +
+          ' ' +
+          (producer.kind === 'failed'
+            ? 'failed'
+            : producer.kind === 'missing'
+              ? 'blocked'
+              : 'not reached')
+        )
+      }
+      function node(s, i, v, delta, show) {
+        const old = delta.old.get(s.id)
+        const change = show && (!old || old.index !== i || s.kind !== old.kind)
+        const n = s.recovery
+          ? '↳'
+          : show && !old
+            ? '+' + (i + 1)
+            : show && old.index !== i
+              ? old.index + 1 + '→' + (i + 1)
+              : String(i + 1).padStart(2, '0')
+        const b = btn('step ' + s.kind, null, () => choose(s.id), s.id === callId)
+        const top = el('span', 'nodehead'),
+          route = el('span', 'route')
+        route.append(
+          el('span', 'number' + (change ? ' changed' : ''), n),
+          el('span', '', s.caller + ' →'),
+          el('b', '', s.op.id),
+        )
+        top.append(route, el('span', 'outcome', label(s)))
+        const fields = el('span', 'fields')
+        field(fields, 'In', s.op.input, supplier(s, v))
+        const out = !s.op.output
+          ? 'None declared'
+          : s.kind === 'failed'
+            ? 'not returned'
+            : s.kind !== 'ok'
+              ? 'not produced'
+              : s.effect.reply || 'available'
+        field(fields, 'Out', s.op.output, out)
+        for (const f of s.effect.changes) field(fields, f.to ? 'Set' : 'Keep', f.term, stateText(f))
+        if (show && old && old.kind !== s.kind) {
+          let before = label(old)
+          if (old.kind === 'ok' && old.op.output) before = 'supplied ' + old.op.output
+          else if (old.kind === 'ok' && old.source) before = 'input ' + supplier(old, c.before)
+          field(fields, 'Before', null, before)
+        }
+        b.append(top, fields)
+        if (s.effect.why && s.effect.why !== $('#answer p').textContent)
+          b.append(el('span', 'reason', s.effect.why))
+        const pin = pinFor(s.id)
+        const foot = el('span', 'byline')
+        foot.append(
+          el('span', '', 'call ' + s.id),
+          el('span', '', pin ? pin.label : 'model L' + s.line),
+        )
+        b.append(foot)
+        return b
+      }
+      function drawThread(v, delta) {
+        const show = rev === 1 && delta.known
+        const owners = el('div', 'owners')
+        for (const u of m.units.values()) {
+          if (!v.steps.some((s) => s.caller === u.id || s.op.owner === u.id)) continue
+          const block = el('div', 'owner'),
+            title = el('div')
+          title.append(el('b', '', u.id), ' ', el('span', 'kicker', u.kind))
+          block.append(title, el('p', '', u.note))
+          owners.append(block)
+        }
+        diagram.append(owners)
+        const track = el('div', 'track')
+        diagram.append(track)
+        function lead(parent, text, muted) {
+          const wire = el('div', 'lead' + (muted ? ' muted' : ''))
+          if (text) wire.append(el('span', '', text))
+          parent.append(wire)
+        }
+        // A skipped step is not the predecessor of the recovery.
+        const fork = v.steps.some((s) => s.kind === 'skipped') && v.steps.some((s) => s.recovery)
+        const path = fork ? v.steps.filter((s) => s.kind !== 'skipped' && !s.recovery) : v.steps
+        function drawLane(lane, rows, caption) {
+          for (const s of rows) {
+            const i = v.steps.indexOf(s)
+            if (i) lead(lane, s.recovery ? 'On failure' : caption, s.kind === 'skipped')
+            lane.append(node(s, i, v, delta, show))
+            caption = ''
+          }
+        }
+        drawLane(track, path)
+        if (fork) {
+          const branch = el('div', 'fork'),
+            skipped = el('div', 'track'),
+            recovery = el('div', 'track')
+          drawLane(
+            skipped,
+            v.steps.filter((s) => s.kind === 'skipped'),
+            'On success',
+          )
+          drawLane(
+            recovery,
+            v.steps.filter((s) => s.recovery),
+          )
+          branch.append(skipped, recovery)
+          diagram.append(branch)
+        }
+        if (show)
+          for (const s of delta.removed) {
+            const prior = [
+              s.caller + ' → ' + s.op.id,
+              'call ' + s.id,
+              s.op.input,
+              s.op.output,
+              label(s),
+              ...s.effect.changes.map((f) => f.term + ' ' + stateText(f)),
+            ]
+            diagram.append(el('div', 'ghost', 'Before only · ' + prior.filter(Boolean).join(' · ')))
+          }
+        const why =
+          show && delta.orderChanged
+            ? 'Old → new position. '
+            : show && delta.added.length
+              ? '+ marks a new step in this case. '
+              : rev === 1 && !delta.known
+                ? 'Before not traced. '
+                : ''
+        $('#legend').textContent =
+          why +
+          (v.steps.some((s) => s.recovery) ? '↳ Recovery after failure. ' : '') +
+          'Select a call to inspect its contract.'
+      }
+      function drawCrusts() {
+        for (const u of m.units.values()) {
+          const section = el('div', 'topic')
+          section.append(el('strong', '', u.id), el('span', 'kicker', u.kind), el('p', '', u.note))
+          const needs = [
+            ...new Set(
+              values(m.calls)
+                .filter((s) => s.caller === u.id)
+                .map((s) => s.op),
+            ),
+          ]
+          if (needs.length) {
+            const paths = el('div', 'quick')
+            paths.append(el('span', 'kicker', 'Needs'))
+            for (const op of needs) paths.append(btn('', op.id + ' ↗', () => pickOp(op)))
+            section.append(paths)
+          }
+          const ports = values(m.offers).filter((op) => op.owner === u.id)
+          for (const op of ports) {
+            const callers = values(m.calls)
+              .filter((k) => k.op === op)
+              .map((k) => k.caller + ' · ' + k.id)
+            const item = btn('item', null, () => pickOp(op), op.id === focusOp)
+            const route = el('span', 'route'),
+              fields = el('span', 'fields')
+            route.append(el('b', '', op.id))
+            field(fields, 'Caller', callers.join(', '), callers.length ? '' : 'Offered only')
+            field(fields, 'In', op.input, op.input ? '' : 'None declared')
+            field(fields, 'Out', op.output, op.output ? '' : 'None declared')
+            item.append(route, fields)
+            section.append(item)
+          }
+          if (!ports.length && !needs.length)
+            section.append(el('p', 'meta', 'No crossings in this model.'))
+          diagram.append(section)
+        }
+        $('#legend').textContent =
+          'Public operations in the model. A caller names a declared crossing, not proof of use in this case.'
+      }
+      function drawTerms(v) {
+        for (const u of m.units.values()) {
+          const owned = values(m.terms).filter((t) => t.owner === u.id)
+          if (!owned.length) continue
+          const g = el('div', 'topic')
+          g.append(el('strong', '', u.id), el('span', 'kicker', 'owns'))
+          for (const t of owned) {
+            const has = (key) =>
+              values(m.offers)
+                .filter((op) => op[key] === t.id)
+                .map((o) => o.id)
+                .join(', ')
+            const item = btn('item', null, () => pickTerm(t.id), t.id === focusTerm)
+            const route = el('span', 'route'),
+              fields = el('span', 'fields')
+            route.append(el('b', '', t.id))
+            const sources = has('output'),
+              uses = has('input')
+            if (sources) field(fields, 'From', sources)
+            if (uses) field(fields, 'Used by', uses)
+            if (!sources && !uses) field(fields, 'Contract', null, 'No operation names this term')
+            if (v.unknown) field(fields, 'Case', null, 'Not traced')
+            else {
+              if (c.given.includes(t.id)) field(fields, 'Given', null, 'At the start of this case')
+              for (const s of v.steps) {
+                if (s.op.output === t.id)
+                  field(
+                    fields,
+                    s.id,
+                    null,
+                    s.kind === 'ok' ? s.effect.reply || 'supplied' : label(s),
+                  )
+                if (s.op.input === t.id && s.kind === 'missing') field(fields, s.id, null, label(s))
+                for (const f of s.effect.changes)
+                  if (f.term === t.id) field(fields, s.id, null, stateText(f))
+              }
+            }
+            item.append(route, el('span', 'reason', t.note), fields)
+            g.append(item)
+          }
+          diagram.append(g)
+        }
+        $('#legend').textContent =
+          'From and Used by describe the contract. Call IDs show what happened in this case.'
+      }
+      function drawInspector(v, delta) {
+        inspect.replaceChildren()
+        const op = m.offers.get(focusOp),
+          term = m.terms.get(focusTerm)
+        const item = v.steps.find((s) => s.id === callId)
+        const header = el('div', 'picked'),
+          links = el('div', 'quick')
+        function jump(row, i) {
+          links.append(btn('', i + 1 + ' · ' + row.id + ' ↗', () => choose(row.id, true)))
+        }
+        if (view === 2 && term) {
+          header.append(el('h2', '', term.id), el('span', 'kicker', 'Owned by ' + term.owner))
+          inspect.append(header)
+          for (const o of m.offers.values())
+            if (o.input === term.id || o.output === term.id) {
+              links.append(btn('', o.id + ' ↗', () => pickOp(o), o.id === focusOp))
+            }
+          const touched = v.steps.filter(
+            (s) =>
+              s.op.input === term.id ||
+              s.op.output === term.id ||
+              s.effect.changes.some((f) => f.term === term.id),
+          )
+          if (touched.length) {
+            inspect.append(
+              el(
+                'p',
+                '',
+                touched.length +
+                  ' step' +
+                  (touched.length > 1 ? 's' : '') +
+                  ' in this case refer to this term. Choose an operation to see its crust.',
+              ),
+            )
+          } else if (!touched.length)
+            inspect.append(
+              el(
+                'p',
+                '',
+                v.unknown
+                  ? 'No earlier path to check.'
+                  : 'No step refers to this term in this case.',
+              ),
+            )
+        } else if (op) {
+          const related = v.steps.filter((s) => s.op === op)
+          header.append(
+            el('h2', '', op.id),
+            el('span', 'kicker', item ? 'Call · ' + item.id : 'Offered by ' + op.owner),
+          )
+          inspect.append(header)
+          let note
+          if (!item) {
+            note = v.unknown
+              ? 'No earlier path to check.'
+              : values(m.calls).some((s) => s.op === op)
+                ? 'No step calls this operation in the selected case.'
+                : 'Public, but this model declares no caller.'
+          } else if (item.kind === 'missing') {
+            note =
+              (item.recovery ? 'Recovery' : 'This step') +
+              ' requires an earlier call that supplies ' +
+              op.input +
+              '.'
+          } else if (item.kind === 'failed') {
+            note = op.id + ' fails.' + (op.output ? ' The case gets no ' + op.output + '.' : '')
+          } else if (item.kind === 'skipped') {
+            note =
+              'The path stops before this call.' +
+              (op.output ? ' It cannot supply ' + op.output + '.' : '')
+          } else if (item.effect.why) {
+            note = item.effect.why
+          } else if (op.input) {
+            note =
+              (item.source === 'given' ? 'The case' : m.calls.get(item.source).op.id) +
+              ' supplies ' +
+              op.input +
+              ' to ' +
+              op.id +
+              '.'
+          } else note = m.units.get(op.owner).note
+          if (note !== $('#answer p').textContent) inspect.append(el('p', '', note))
+          if (op.input) links.append(btn('', 'Needs ' + op.input + ' ↗', () => pickTerm(op.input)))
+          if (op.output)
+            links.append(btn('', 'Gives ' + op.output + ' ↗', () => pickTerm(op.output)))
+          if (view === 0) links.append(btn('', 'See crust ↗', () => pickOp(op)))
+          else for (const row of related) jump(row, v.steps.indexOf(row))
+        } else {
+          inspect.append(
+            el(
+              'p',
+              '',
+              view === 0
+                ? 'Choose a known revision to inspect its steps.'
+                : 'Select a name to see its place in this case.',
+            ),
+          )
+        }
+        if (links.childElementCount) inspect.append(links)
+        if (view === 1 && op && !editing) {
+          const cases = values(m.cases).filter((k) => k[phase()].steps.some((s) => s.op === op))
+          const list = el('div', 'quick coverage')
+          list.append(el('span', 'kicker', 'On ' + cases.length + ' of ' + m.cases.size + ' paths'))
+          for (const k of cases) {
+            const current = k.id === c.id
+            const row =
+              k[phase()].steps.find((s) => s.op === op && current && s.id === callId) ||
+              k[phase()].steps.find((s) => s.op === op)
+            list.append(
+              btn(
+                '',
+                k.title,
+                () => {
+                  scenario.value = k.id
+                  c = k
+                  choose(row.id, true)
+                },
+                current,
+              ),
+            )
+          }
+          if (values(m.cases).some((k) => k[phase()].unknown))
+            list.append(el('span', 'meta', 'Not all paths are known.'))
+          inspect.append(list)
+        }
+        const facts = el('div', 'facts')
+        const prior = c.before.steps.flatMap((s) => s.effect.changes)
+        function fact(row, what, result) {
+          const f = el('div', 'fact')
+          const b = btn('trace', row.id + ' · ' + what, () => choose(row.id, true))
+          f.append(b, el('code', '', result))
+          facts.append(f)
+        }
+        for (const row of v.steps) {
+          const { reply, changes } = row.effect
+          if (reply) fact(row, 'reply', reply)
+          for (const f of changes) {
+            // The last effect of the earlier version is compared only with the last effect of this one.
+            const last = v.steps.findLast((s) => s.effect.changes.some((a) => a.term === f.term))
+            const p =
+              rev === 1 &&
+              delta.known &&
+              (delta.old.get(row.id)?.effect.changes.find((a) => a.term === f.term) ||
+                (last === row && prior.findLast((a) => a.term === f.term)))
+            const old =
+              p && (p.to || p.from) !== (f.to || f.from) ? ' (was ' + (p.to || p.from) + ')' : ''
+            fact(row, (f.to ? 'set ' : 'keep ') + name(f.term), stateText(f) + old)
+          }
+        }
+        if (facts.childElementCount) inspect.append(facts)
+      }
+
+      // Only the unedited Retry model has evidence. No link is derived from user input.
+      const baseRevision = '46177fd953a145c9f750d53dd93139f99005079d'
+      const patchRevision = 'e5d0c0070c713a596200fde41de989d12bfe9e50'
+      const attempts = 'src/milknado/domains/graph/_task_attempts.py'
+      const executor = 'src/milknado/domains/execution/executor.py'
+      const attemptTests = 'tests/test_task_attempts.py'
+      const runTests = 'tests/test_run_loop_attempts.py'
+
+      function failureSources(rule, state, test) {
+        return [
+          [attempts, ...rule],
+          [attempts, ...state],
+          [executor, 'Executor.fail', [1474, 1480]],
+          [executor, 'Executor.fail', [1472], baseRevision],
+          test,
+        ]
+      }
+      const budgetTest = [
+        attemptTests,
+        'test_failure_budget_and_run_linkage_survive_reopen',
+        [65, 66],
+      ]
+      const retryTest = 'test_sole_failed_task_retry_obeys_strict_stop'
+      const sources = {
+        first: failureSources(
+          ['_finish_counted_failure', [227, 228]],
+          ['_finish_counted_failure', [232, 249]],
+          budgetTest,
+        ),
+        last: failureSources(
+          ['_finish_counted_failure', [228, 229]],
+          ['_finish_counted_failure', [234, 249]],
+          budgetTest,
+        ),
+        default: failureSources(
+          ['_finish_counted_failure', [225, 226]],
+          ['_finish_counted_failure', [236, 249]],
+          [attemptTests, 'test_default_limit_keeps_failed_status', [110, 111]],
+        ),
+        unknown: failureSources(
+          ['_failure_record', [181, 182, 183]],
+          ['_finish_failure', [262, 263]],
+          [
+            attemptTests,
+            'test_unknown_start_holds_current_owner_without_spending_budget',
+            [129, 130, 131, 132],
+          ],
+        ),
+        startup: failureSources(
+          ['_finish_failure', [271, 272]],
+          ['_finish_startup_failure', [193, 200, 204]],
+          [
+            'tests/test_unknown_attempt_reclaim.py',
+            'test_confirmed_startup_failure_retains_default_terminal_policy',
+            [101, 102, 103],
+          ],
+        ),
+        retry: [
+          [executor, 'Executor._finalize_completion', [1209, 1210, 1211]],
+          ['src/milknado/domains/execution/_node_attempts.py', 'record_nonfailure', [62, 63, 64]],
+          [runTests, retryTest, [50, 54, 56]],
+          [executor, 'Executor._finalize_completion', [1187], baseRevision],
+          [runTests, retryTest, [60, 61, 63]],
+        ],
+      }
+      const decisionLines = {
+        first: 228,
+        last: 229,
+        default: 226,
+        unknown: 183,
+        startup: 272,
+        retry: 228,
+      }
+
+      function hasSources() {
+        return example.value === 'retry' && !editing && activeSource === original.get('retry')
+      }
+
+      function pinFor(id) {
+        if (!hasSources() || rev === 0) return
+        const pins = {
+          run: ['src/milknado/app/run.py', 399],
+          open: [executor, 564],
+          decide: [attempts, decisionLines[c.id]],
+          again: ['src/milknado/domains/execution/run_loop/__init__.py', 457],
+          finish: [executor, 1211],
+        }
+        const pin = pins[id]
+        if (!pin) return
+        const [path, line] = pin
+        return { path, line, label: path.split('/').pop() + ':' + line }
+      }
+
+      function sourceLink(label, path, line, revision = patchRevision) {
+        const link = el('a', 'trace', label + ' ↗')
+        link.href =
+          'https://github.com/paulnsorensen/milknado/blob/' + revision + '/' + path + '#L' + line
+        link.target = '_blank'
+        link.rel = 'noopener noreferrer'
+        return link
+      }
+
+      function evidence() {
+        const box = $('#evidence')
+        box.replaceChildren()
+        if (!hasSources()) return
+        const pin = view === 0 && pinFor(callId)
+        if (pin) {
+          const links = el('p', 'quick')
+          links.append(sourceLink('Read ' + pin.label + ' on GitHub', pin.path, pin.line))
+          box.append(links)
+        }
+
+        const refs = sources[c.id]
+        const part = el('details')
+        part.append(el('summary', '', 'Source evidence · ' + refs.length + ' locations'))
+        part.append(
+          el(
+            'p',
+            '',
+            'The operation names are shorthand, not exact exports. These source and test locations support the case, not a recorded run.',
+          ),
+        )
+        const labels = ['Rule', 'State', 'Caller', 'Previous code', 'Test']
+        for (const [i, [path, symbol, lines, revision = patchRevision]] of refs.entries()) {
+          const row = el('code')
+          const label =
+            labels[i] +
+            ' · ' +
+            revision.slice(0, 8) +
+            ' · ' +
+            symbol +
+            ' · ' +
+            path +
+            ':' +
+            lines.join(', ')
+          row.append(sourceLink(label, path, lines[0], revision))
+          part.append(row)
+        }
+        box.append(part)
+      }
+      function paint() {
+        const diffSource = activeSource !== original.get(example.value)
+        ;[...lens.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === view)))
+        ;[...version.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === rev)))
+        $('#scope').textContent =
+          (example.hidden ? m.name + ' · ' : '') +
+          m.before +
+          ' → ' +
+          m.after +
+          (diffSource ? ' · what-if' : '')
+        const v = side(),
+          delta = diff()
+        headline(delta)
+        diagram.replaceChildren()
+        if (view === 0) {
+          if (v.unknown) {
+            diagram.append(el('div', 'empty', 'before ?   ·   No steps to draw.'))
+            $('#legend').textContent =
+              'Unknown does not mean unchanged. Choose After to see the modeled path.'
+          } else drawThread(v, delta)
+        } else if (view === 1) drawCrusts()
+        else drawTerms(v)
+        drawInspector(v, delta)
+        example.disabled = scenario.disabled = editing
+        $('#edit').hidden = editing
+        $('#reset').hidden = editing || !diffSource
+        $('#actions').hidden = !editing
+        source.readOnly = !editing
+        $('#mode').textContent = editing ? 'all declarations' : diffSource ? 'what-if' : 'excerpt'
+        if (!editing) {
+          const end = values(m.cases).find((k) => k.line > c.line)?.line
+          const selected = m.offers.get(focusOp)
+          const rows =
+            view === 2
+              ? [
+                  m.terms.get(focusTerm),
+                  ...values(m.offers).filter(
+                    (o) => focusTerm && (o.input === focusTerm || o.output === focusTerm),
+                  ),
+                ]
+              : view === 1
+                ? [selected, ...values(m.calls).filter((k) => k.op === selected)]
+                : [selected, m.calls.get(callId)]
+          const preface = rows.filter(Boolean).map((r) => m.lines[r.line - 1])
+          const snippet = m.lines
+            .slice(c.line - 1, end ? end - 1 : undefined)
+            .join('\n')
+            .trimEnd()
+          const part = (preface.length ? preface.join('\n') + '\n\n' : '') + snippet
+          source.value = part
+          source.rows = Math.min(18, part.split('\n').length)
+          const lineHeight = parseFloat(getComputedStyle(source).lineHeight)
+          if (source.scrollHeight > source.clientHeight)
+            source.rows = Math.min(22, Math.ceil((source.scrollHeight - 24) / lineHeight))
+          source.scrollTop = source.scrollLeft = 0
+          $('#message').className = ''
+          $('#message').textContent = diffSource
+            ? 'What-if model · source evidence detached.'
+            : example.value === 'retry'
+              ? 'Source-based model · not a runtime trace.'
+              : 'Illustrative model · not a runtime trace.'
+        }
+        evidence()
+      }
+      ;[...lens.children].forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            view = i
+            paint()
+          }),
+      )
+      ;[...version.children].forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            rev = i
+            if (view === 0) setCase(true)
+            else {
+              const row =
+                side().steps.find((s) => s.id === callId) ||
+                side().steps.find((s) => s.op.id === focusOp)
+              callId = row?.id
+              paint()
+            }
+          }),
+      )
+      scenario.onchange = () => setCase(false)
+      example.onchange = () => {
+        rev = 1
+        view = 0
+        loadModel(original.get(example.value))
+      }
+      $('#edit').onclick = () => {
+        editing = true
+        paint()
+        source.value = activeSource
+        source.rows = 18
+        $('#message').textContent =
+          'Edit the full model. The diagram keeps the last valid version until you draw.'
+        source.focus({ preventScroll: true })
+        const offset = m.lines.slice(0, c.after.line - 1).join('\n').length + 1
+        source.setSelectionRange(offset, offset + m.lines[c.after.line - 1].length)
+        source.scrollTop = Math.max(
+          0,
+          (c.after.line - 10) * parseFloat(getComputedStyle(source).lineHeight),
+        )
+      }
+      $('#draw').onclick = () => {
+        const draft = source.value
+        let next
+        try {
+          next = compile(draft)
+        } catch (err) {
+          $('#message').className = 'error'
+          $('#message').textContent = err.message + ' Keeping the previous drawing.'
+          return
+        }
+        editing = false
+        loadModel(draft, true, next)
+      }
+      $('#cancel').onclick = () => {
+        editing = false
+        paint()
+      }
+      $('#reset').onclick = () => loadModel(original.get(example.value), true)
+      $('#swap').onclick = () => {
+        const lines = m.lines.slice()
+        lines[c.after.line - 1] = '  after ' + c.after.path.slice().reverse().join(' ')
+        try {
+          loadModel(lines.join('\n'), true)
+        } catch (err) {
+          $('#message').className = 'error'
+          $('#message').textContent = err.message + ' The order has not changed.'
+        }
+      }
+      for (const [key, s] of original) example.add(new Option(s.split(' ')[1], key))
+      example.hidden = original.size === 1
+      if (location.hash.startsWith('#retry/')) example.value = 'retry'
+      example.onchange()
+      if (example.value === 'retry') {
+        const id = location.hash.split('/')[1]
+        if (m.cases.has(id)) {
+          scenario.value = id
+          setCase(false)
+        }
+      }
+    </script>
+  </body>
+</html>

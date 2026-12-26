@@ -1,0 +1,340 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Crumb graph document, version 1",
+  "description": "The facts that a reader took from two revisions of a repository. SPEC.md gives the meaning of each field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "reader",
+    "source",
+    "totals",
+    "nodes",
+    "links",
+    "files",
+    "defs",
+    "surface",
+    "index",
+    "rest",
+    "notes"
+  ],
+  "properties": {
+    "format": { "const": "crumb-graph/1" },
+    "partial": { "type": "boolean" },
+    "reader": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repo", "base", "head", "strip", "sliceMap"],
+      "properties": {
+        "repo": { "type": "string" },
+        "base": { "type": "string" },
+        "head": { "type": "string" },
+        "strip": { "type": "string" },
+        "sliceMap": { "type": "string" }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["files", "added", "removed", "src", "tests"],
+      "properties": {
+        "files": { "type": "integer" },
+        "added": { "type": "integer" },
+        "removed": { "type": "integer" },
+        "src": { "$ref": "#/$defs/counts" },
+        "tests": { "$ref": "#/$defs/counts" }
+      }
+    },
+    "nodes": { "type": "array", "items": { "$ref": "#/$defs/node" } },
+    "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+    "files": { "type": "array", "items": { "$ref": "#/$defs/file" } },
+    "defs": { "type": "array", "items": { "$ref": "#/$defs/def" } },
+    "surface": { "type": "array", "items": { "$ref": "#/$defs/publicName" } },
+    "index": { "type": "object", "additionalProperties": { "$ref": "#/$defs/indexFile" } },
+    "rest": { "type": "array", "items": { "type": "array" } },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "counts": { "type": "array", "items": { "type": "integer" } },
+    "change": { "enum": ["added", "removed", "moved", "signature", "body", "doc", "layout"] },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "path",
+        "may",
+        "doc",
+        "files",
+        "public",
+        "changed",
+        "added",
+        "removed"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "kind": { "enum": ["slice", "spine", "tests"] },
+        "path": { "type": "string" },
+        "may": { "type": "array", "items": { "type": "string" } },
+        "doc": { "type": "string" },
+        "files": { "$ref": "#/$defs/counts" },
+        "public": { "type": ["array", "null"], "items": { "type": "integer" } },
+        "changed": { "type": "integer" },
+        "added": { "type": "integer" },
+        "removed": { "type": "integer" }
+      }
+    },
+    "importSite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "name", "deep", "typing"],
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer" },
+        "name": { "type": "string" },
+        "deep": { "type": "boolean" },
+        "typing": { "type": "boolean" }
+      }
+    },
+    "link": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "to", "before", "after", "allowed", "deep", "new", "gone"],
+      "properties": {
+        "from": { "type": "string" },
+        "to": { "type": "string" },
+        "before": { "type": "integer" },
+        "after": { "type": "integer" },
+        "allowed": { "type": "boolean" },
+        "deep": { "$ref": "#/$defs/counts" },
+        "new": { "type": "array", "items": { "$ref": "#/$defs/importSite" } },
+        "gone": { "type": "array", "items": { "$ref": "#/$defs/importSite" } }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "full",
+        "old",
+        "node",
+        "status",
+        "added",
+        "removed",
+        "doc",
+        "crust",
+        "test",
+        "outside"
+      ],
+      "properties": {
+        "path": { "type": "string" },
+        "full": { "type": "string" },
+        "old": { "type": ["string", "null"] },
+        "node": { "type": "string" },
+        "status": { "type": "string" },
+        "added": { "type": "integer" },
+        "removed": { "type": "integer" },
+        "doc": { "type": "string" },
+        "crust": { "type": "boolean" },
+        "test": { "type": "boolean" },
+        "outside": { "$ref": "#/$defs/counts" }
+      }
+    },
+    "place": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["path", "line", "end", "sig"],
+      "properties": {
+        "path": { "type": "string" },
+        "line": { "type": "integer" },
+        "end": { "type": "integer" },
+        "sig": { "type": "string" }
+      }
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "qual", "line", "conf", "call", "node", "def"],
+      "properties": {
+        "path": { "type": "string" },
+        "qual": { "type": "string" },
+        "line": { "type": "integer" },
+        "conf": { "enum": ["import", "name"] },
+        "call": { "type": "boolean" },
+        "node": { "type": "string" },
+        "def": { "type": ["string", "null"] },
+        "changed": { "type": "boolean" }
+      }
+    },
+    "def": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "node",
+        "qual",
+        "kind",
+        "change",
+        "added",
+        "removed",
+        "doc",
+        "model",
+        "test",
+        "b",
+        "h",
+        "public",
+        "callers",
+        "uses",
+        "tests",
+        "testCount"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "path": { "type": "string" },
+        "node": { "type": "string" },
+        "qual": { "type": "string" },
+        "kind": { "enum": ["class", "method", "function"] },
+        "change": { "$ref": "#/$defs/change" },
+        "edited": { "enum": ["signature", "body", null] },
+        "added": { "type": "integer" },
+        "removed": { "type": "integer" },
+        "doc": { "type": "string" },
+        "model": { "enum": ["dataclass", "enum", "record", "port", null] },
+        "test": { "type": "boolean" },
+        "entry": { "type": "boolean" },
+        "b": { "$ref": "#/$defs/place" },
+        "h": { "$ref": "#/$defs/place" },
+        "fields": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["added", "removed", "changed"],
+          "properties": {
+            "added": { "type": "array", "items": { "type": "string" } },
+            "removed": { "type": "array", "items": { "type": "string" } },
+            "changed": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "flow": { "$ref": "#/$defs/flow" },
+        "public": { "type": "boolean" },
+        "callers": { "type": "array", "items": { "$ref": "#/$defs/reference" } },
+        "uses": { "type": "array", "items": { "type": "string" } },
+        "tests": { "type": "array", "items": { "$ref": "#/$defs/reference" } },
+        "testCount": { "$ref": "#/$defs/counts" }
+      }
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer" }
+    },
+    "maybeLines": {
+      "type": ["array", "null"],
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "integer" }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "at", "test", "reads", "yes", "no", "exit", "exitNo", "rest"],
+      "properties": {
+        "kind": { "enum": ["if", "expr", "while"] },
+        "at": { "$ref": "#/$defs/lines" },
+        "test": { "type": "string" },
+        "reads": { "type": "array", "items": { "type": "string" } },
+        "yes": { "$ref": "#/$defs/maybeLines" },
+        "no": { "$ref": "#/$defs/maybeLines" },
+        "exit": { "enum": ["return", "raise", "continue", "break", null] },
+        "exitNo": { "enum": ["return", "raise", "continue", "break", null] },
+        "rest": { "$ref": "#/$defs/maybeLines" }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["decisions", "assigns", "rebinds", "spans", "unread"],
+      "properties": {
+        "decisions": { "type": "array", "items": { "$ref": "#/$defs/decision" } },
+        "assigns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "at"],
+            "properties": { "name": { "type": "string" }, "at": { "$ref": "#/$defs/lines" } }
+          }
+        },
+        "rebinds": { "type": "array", "items": { "type": "string" } },
+        "spans": { "type": "array", "items": { "$ref": "#/$defs/lines" } },
+        "unread": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "why"],
+            "properties": {
+              "at": { "$ref": "#/$defs/lines" },
+              "why": { "enum": ["loop", "handler", "match", "nested", "operand", "part", "exit"] }
+            }
+          }
+        }
+      }
+    },
+    "publicName": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node", "name", "state", "def", "where", "members"],
+      "properties": {
+        "node": { "type": "string" },
+        "name": { "type": "string" },
+        "state": {
+          "enum": ["added", "removed", "moved", "signature", "body", "doc", "layout", "same"]
+        },
+        "def": { "type": ["string", "null"] },
+        "where": { "type": "string" },
+        "members": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "indexFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node", "defs"],
+      "properties": {
+        "node": { "type": "string" },
+        "defs": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 4,
+            "prefixItems": [
+              { "type": "string" },
+              { "enum": ["class", "method", "function"] },
+              { "type": "integer" },
+              { "type": "integer" },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["sig"],
+                "properties": {
+                  "sig": { "type": "string" },
+                  "model": { "enum": ["dataclass", "enum", "record", "port"] },
+                  "fields": { "type": "object", "additionalProperties": { "type": "string" } }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

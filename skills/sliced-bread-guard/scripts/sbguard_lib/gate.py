@@ -160,7 +160,7 @@ def node_edges(root: Path, model: SliceMap, files: list[str]) -> set[tuple[str, 
     return {(a, b) for _, _, a, b in _production(model, owner, depcruise.extract(root, model, files))}
 
 
-def _graph_rules(model: SliceMap, owner: dict[str, str], graph: depcruise.Graph) -> set[Identity]:
+def graph_rules(model: SliceMap, owner: dict[str, str], graph: depcruise.Graph) -> set[Identity]:
     """SB-03 and SB-06 over production edges."""
     production = _production(model, owner, graph)
     node_graph: dict[str, set[str]] = {}
@@ -249,7 +249,7 @@ def collect(root: Path, model: SliceMap, files: list[str]) -> set[Identity]:
     owner, found = _mapping(root, model, files)
     graph = depcruise.extract(root, model, files)
     found |= graph.violations
-    found |= _graph_rules(model, owner, graph)
+    found |= graph_rules(model, owner, graph)
     found |= _inline_suppressions(root, files)
     return found
 

@@ -2,8 +2,8 @@
 name: sliced-bread-guard
 description: >-
   Set up deterministic static architecture checks for a Sliced Bread codebase:
-  draft a slices.toml slice map for human approval, generate native checker
-  config from the SB-01..SB-07 rule blueprints, write a shrink-only baseline,
+  draft a slices.toml slice map for human approval, generate TypeScript or
+  Python checker configuration, write a shrink-only baseline,
   wire a CI job, a pre-commit hook, and a drift check, then prove each rule by
   planting a violation. Use when the user asks to "enforce the slice
   boundaries in CI", "add architecture checks", "guard the crusts", "set up
@@ -18,7 +18,8 @@ This skill installs static checks that hold a Sliced Bread codebase to its decla
 Every check is deterministic, so a ratchet gate can use it.
 Judgment checks stay in `sliced-bread-review`; this skill does not grade them.
 
-The skill has one backend: TypeScript and JavaScript with dependency-cruiser.
+For Python 3.11+ use the [Python workflow and check matrix](references/python.md) after detection instead of Steps 2 onward.
+It vendors both boundary and depth checks. The workflow below uses dependency-cruiser for TypeScript and JavaScript.
 For other languages, stop after Step 1 and report that no backend exists yet.
 
 - Rule definitions and the backend support matrix: [`references/rule-blueprints.md`](references/rule-blueprints.md).
@@ -33,7 +34,8 @@ Always run `wire` from the skill copy; the vendored copy has no templates and ex
 
 Run `GUARD detect`.
 It reports the languages, existing architecture checkers, hook managers, and the CODEOWNERS path.
-If `supported_backend` is null, stop and report it.
+For Python 3.11+, follow the [Python workflow](references/python.md) even if `supported_backend` is null. Detection can miss nonstandard source roots.
+For other repositories, stop and report a null backend.
 If the repository already has a dependency-cruiser config, keep it.
 The guard writes its own file, `.dependency-cruiser.sbguard.cjs`, and never edits the existing one.
 

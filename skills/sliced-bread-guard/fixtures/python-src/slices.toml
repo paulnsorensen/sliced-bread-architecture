@@ -1,0 +1,85 @@
+version = 1
+
+[policy]
+language = "python"
+unmapped_files = "error"
+suppressions = "human-only"
+test_patterns = ["tests/**"]
+
+[python]
+source_root = "src"
+composition_roots = ["src/poln8r/cli.py"]
+external = []
+
+[python.limits]
+file_lines = 300
+function_lines = 40
+parameters = 4
+nesting = 3
+
+[python.review]
+".github/instructions/boundaries.instructions.md" = ["domain", "services", "arrangement", "mix", "transports"]
+
+[[slice]]
+name = "domain"
+role = "domain"
+paths = ["src/poln8r/domain/__init__.py", "src/poln8r/domain/change_plans/__init__.py", "src/poln8r/domain/change_plans/_model.py", "tests/test_domain.py"]
+crust = ["src/poln8r/domain/__init__.py", "src/poln8r/domain/change_plans/__init__.py"]
+shape = "thin-facade"
+may_depend_on = []
+requires = []
+
+[[slice]]
+name = "arrangement"
+role = "feature"
+paths = ["src/poln8r/arrangement/__init__.py", "src/poln8r/arrangement/_plan.py", "tests/test_plan.py"]
+crust = ["src/poln8r/arrangement/__init__.py"]
+shape = "thin-facade"
+may_depend_on = ["domain", "mix"]
+requires = ["domain"]
+
+[[slice]]
+name = "mix"
+role = "feature"
+paths = ["src/poln8r/mix.py"]
+crust = ["src/poln8r/mix.py"]
+shape = "thin-facade"
+may_depend_on = ["arrangement"]
+requires = []
+
+[[slice]]
+name = "services"
+role = "service"
+paths = ["src/poln8r/services/__init__.py", "src/poln8r/services/execution/__init__.py", "src/poln8r/services/execution/_run.py"]
+crust = ["src/poln8r/services/__init__.py", "src/poln8r/services/execution/__init__.py"]
+shape = "service"
+may_depend_on = ["domain", "arrangement", "mix"]
+requires = []
+
+[[slice]]
+name = "transports"
+role = "adapter"
+paths = ["src/poln8r/transports/__init__.py", "src/poln8r/transports/_osc.py"]
+crust = ["src/poln8r/transports/__init__.py"]
+shape = "thin-facade"
+may_depend_on = ["domain"]
+requires = []
+
+[[spine]]
+name = "package"
+role = "domain"
+paths = ["src/poln8r/__init__.py"]
+may_depend_on = []
+
+[[spine]]
+name = "cli"
+role = "entrypoint"
+paths = ["src/poln8r/cli.py"]
+may_depend_on = ["services", "transports"]
+
+# Host-deployed code is inventoried, not ignored. No incoming edges.
+[[spine]]
+name = "host"
+role = "overlay"
+paths = ["src/poln8r/_overlay/__init__.py"]
+may_depend_on = []

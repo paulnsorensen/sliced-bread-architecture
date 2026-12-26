@@ -561,3 +561,50 @@ class Consumer(unittest.TestCase):
         self.check()
         self.replace(SEAM, '["build", "plan"]', '["plan"]')
         self.assert_rule('SB-08')
+
+    def test_type_only_stub(self):
+        overlay = 'src/poln8r/_overlay'
+        song, contracts = f'{overlay}/song.py', f'{overlay}/_host_contracts.py'
+        self.replace('slices.toml', f'"{overlay}/__init__.py"',
+                     f'"{overlay}/__init__.py", "{song}", "{contracts}"')
+        self.append(contracts, 'raise ImportError("typing only")')
+        binding = 'from ._host_contracts import Live, _Clip, _Value'
+        self.append(song, 'from __future__ import annotations\nfrom typing import TYPE_CHECKING\n'
+                    'if TYPE_CHECKING:\n    ' + binding + ', Handler\nelse:\n    import Live\n'
+                    '    from .handler import Handler\nclass Song(Handler):\n    clip: _Clip')
+        self.replace('slices.toml', 'external = []', 'external = ["Live"]')
+        self.append('slices.toml', f'[python.host_imports]\n"{song}" = [".handler:Handler"]')
+        self.command('generate')
+        self.assert_rule('SB-00')
+        self.append(contracts + 'i', 'class Live: ...\nclass _Clip: ...\n_Value: int\nclass Handler: ...')
+        self.commit('include tracked type declarations')
+        self.check()
+        self.seed(song, binding, 'SB-00')
+        self.seed(song, 'if TYPE_CHECKING:\n    from ._host_contracts import Missing', 'SB-00')
+        self.seed(song, 'if TYPE_CHECKING:\n    pass\nelse:\n    ' + binding, 'SB-00')
+        self.seed(song, 'TYPE_CHECKING = True', 'SB-00')
+        self.seed(SERVICE, 'from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n'
+                  '    from poln8r._overlay._host_contracts import Live', 'SB-02')
+        self.replace(song, 'from typing import TYPE_CHECKING\nif TYPE_CHECKING:',
+                     'import typing as t\nif t.TYPE_CHECKING:')
+        self.check()
+        (self.root / (contracts + 'i')).unlink()
+        self.assert_rule('SB-00')
+        self.check(0, '--staged')
+
+    def test_optional_import(self):
+        self.append(SERVICE, 'from importlib import import_module as load\n'
+                    'ocr = load("rapidocr_onnxruntime").RapidOCR')
+        self.assert_rule('SB-00')
+        self.replace('slices.toml', 'external = []', 'external = ["rapidocr_onnxruntime"]')
+        self.command('generate')
+        self.check()
+        self.seed(SERVICE, 'load(name)', 'SB-00')
+        self.seed(SERVICE, 'load("rapidocr_onnxruntime.sub")', 'SB-00')
+        self.seed(SERVICE, 'load("rapidocr_onnxruntime", "foo")', 'SB-00')
+        self.seed(SERVICE, '__import__("rapidocr_onnxruntime")', 'SB-00')
+        self.append('src/rapidocr_onnxruntime.py', 'class RapidOCR: pass')
+        self.replace('slices.toml', '"src/poln8r/_overlay/__init__.py"',
+                     '"src/poln8r/_overlay/__init__.py", "src/rapidocr_onnxruntime.py"')
+        self.command('generate')
+        self.assert_rule('SB-00')

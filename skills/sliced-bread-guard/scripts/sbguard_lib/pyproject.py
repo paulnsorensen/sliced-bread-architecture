@@ -46,6 +46,8 @@ class Module:
     names: dict[str, int] = field(default_factory=dict)
     exports: set[str] = field(default_factory=set)
     imports: dict[str, Location] = field(default_factory=dict)
+    stub_names: set[str] = field(default_factory=set)
+    type_imports: set[ast.ImportFrom] = field(default_factory=set)
 
     @property
     def package(self) -> str:
@@ -144,6 +146,19 @@ def _test_aliases(result: Analysis) -> None:
             result.flag('SB-04', directory, 'test root has no importable tests')
 
 
+def _stub_names(tree: ast.Module) -> set[str]:
+    """Companion declarations only. Never promote these to runtime bindings."""
+    names = set()
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.add(stmt.name)
+        elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+            names.add(stmt.target.id)
+        elif isinstance(stmt, ast.Assign):
+            names.update(target.id for target in stmt.targets if isinstance(target, ast.Name))
+    return names
+
+
 def inventory(root: Path, model: SliceMap, files: list[str]) -> Analysis:
     policy = model.python
     assert policy is not None
@@ -158,6 +173,7 @@ def inventory(root: Path, model: SliceMap, files: list[str]) -> Analysis:
         result.flag('SB-04', path, 'unmapped')
     for path in sorted(expected - actual):
         result.flag('SB-04', path, 'missing owned file')
+    stubs = {p for p in files if p.endswith('.pyi')}
     prefix = policy.source_root + '/'
     for path in sorted(actual & expected):
         if (root / path).resolve() != root / path or not (root / path).is_file():
@@ -177,6 +193,13 @@ def inventory(root: Path, model: SliceMap, files: list[str]) -> Analysis:
             result.flag('SB-04', path, 'invalid module path')
             continue
         module = _read(root, path, name, owner, test)
+        stub = path + 'i'
+        if stub in stubs:
+            if (root / stub).resolve() != root / stub or not (root / stub).is_file():
+                result.flag('SB-04', stub, 'linked or missing type stub')
+            else:
+                tree = _read(root, stub, name, owner, test).tree
+                module.stub_names = _stub_names(tree)
         result.files[path] = module
         if name:
             _register(result, module, name)

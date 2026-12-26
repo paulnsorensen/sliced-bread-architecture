@@ -13,6 +13,32 @@ from .model import SliceMap
 from .pyproject import SCOPES, Analysis, Module, inventory, scope_nodes, shadowed
 
 
+def _type_imports(module: Module) -> set[ast.ImportFrom]:
+    """Recognize direct positive guards, never an else branch or a rebound flag."""
+    nodes = list(scope_nodes(module.tree))
+    blocked = shadowed(nodes)
+    blocked.update(n.name for n in nodes if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)))
+    seen = set()
+    for node in nodes:
+        if isinstance(node, ast.alias):
+            local = node.asname or node.name.split('.')[0]
+            if local in seen:
+                blocked.add(local)
+            seen.add(local)
+    guards = set()
+    imports = set()
+    for stmt in module.tree.body:
+        if isinstance(stmt, ast.ImportFrom) and not stmt.level and stmt.module == 'typing':
+            guards.update(a.asname or a.name for a in stmt.names if a.name == 'TYPE_CHECKING')
+        elif isinstance(stmt, ast.Import):
+            guards.update((a.asname or a.name) + '.TYPE_CHECKING' for a in stmt.names if a.name == 'typing')
+        elif isinstance(stmt, ast.If):
+            test = _dotted(stmt.test, {})
+            if test in guards and test.split('.')[0] not in blocked:
+                imports.update(n for n in stmt.body if isinstance(n, ast.ImportFrom))
+    return imports
+
+
 def _bindings(module: Module) -> set[str]:
     required = set()
     nodes = list(scope_nodes(module.tree))
@@ -25,7 +51,7 @@ def _bindings(module: Module) -> set[str]:
             module.names[stmt.name] = stmt.lineno
             required.add(stmt.name)
         elif isinstance(stmt, (ast.ImportFrom, ast.Import)):
-            if isinstance(stmt, ast.ImportFrom) and stmt.module == '__future__':
+            if stmt in module.type_imports or isinstance(stmt, ast.ImportFrom) and stmt.module == '__future__':
                 continue
             for alias in stmt.names:
                 name = alias.asname or alias.name.split('.')[0]
@@ -128,6 +154,11 @@ def _imports(result: Analysis, src: Module, nodes: list[ast.AST], top: bool) -> 
             if base and isinstance(stmt, ast.ImportFrom) and _host_import(result, src, stmt, alias, base):
                 continue
             path = alias.name if base is None else f'{base}.{alias.name}'
+            if stmt in src.type_imports and path not in result.modules and base in result.modules:
+                dst = result.modules[base]
+                if alias.name not in dst.names and alias.name in dst.stub_names:
+                    _edge(result, src, dst, alias.name, line)
+                    continue
             local = alias.asname or alias.name.split('.')[0]
             binding = path if base is not None or alias.asname else local
             if local in aliases and aliases[local] != binding and (binding in result.modules or aliases[local] in result.modules):
@@ -188,6 +219,13 @@ def _access(result: Analysis, src: Module, node: ast.expr, aliases: dict[str, st
         return
 
 
+def _literal_external(result: Analysis, call: ast.Call) -> bool:
+    if len(call.args) != 1 or call.keywords or not isinstance(call.args[0], ast.Constant):
+        return False
+    name = call.args[0].value
+    return name in result.policy.external and not any(m.split('.')[0] == name for m in result.modules)
+
+
 def _inspect(result: Analysis, src: Module, scope: ast.AST, inherited: dict[str, str]) -> None:
     nodes = list(scope_nodes(scope))
     hidden = shadowed(nodes)
@@ -213,6 +251,8 @@ def _inspect(result: Analysis, src: Module, scope: ast.AST, inherited: dict[str,
                 result.flag('SB-08', src.path, f'module or private re-export: {source}', node.lineno)
         if isinstance(node, ast.Call):
             fn = _dotted(node.func, aliases)
+            if fn == 'importlib.import_module' and _literal_external(result, node):
+                continue
             if fn in ('__import__', 'builtins.__import__', 'importlib.import_module', 'exec', 'eval'):
                 result.flag('SB-00', src.path, f'dynamic: {fn}', node.lineno)
             if fn in ('getattr', 'vars') and node.args and _dotted(node.args[0], aliases) in result.modules:
@@ -228,7 +268,10 @@ def _inspect(result: Analysis, src: Module, scope: ast.AST, inherited: dict[str,
 
 def analyze(root: Path, model: SliceMap, files: list[str]) -> Analysis:
     result = inventory(root, model, files)
+    local_typing = any(m.split('.')[0] == 'typing' for m in result.modules)
     for module in result.files.values():
+        if not local_typing:
+            module.type_imports = _type_imports(module)
         _surface(result, module)
     for module in result.files.values():
         _inspect(result, module, module.tree, {})

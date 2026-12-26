@@ -1,0 +1,6 @@
+# ADR intent-cognitive-debt-005: Egress point means seam traffic [status: accepted]
+
+- **Context:** The canonical reference uses egress for the traffic that leaves a slice through its seam: "Egress currencies" (`reference/sliced-bread.md:264-268`) and "egress points" (`reference/sliced-bread.md:277`). The cheez-wiki glossary defines egress point as an adapter that calls a system outside the process, and its draft change map spec uses that sense. The glossary of this repository has no entry. The owner decided this on 2026-11-30.
+- **Decision:** Egress point means the traffic that leaves a slice through its seam. cheez-wiki uses the term adapter for its sense.
+- **Alternatives:** (a) The adapter sense wins, and the reference rewords two places through a doctrine revision. Its best case is that common engineering use reads egress as traffic that leaves the process. (b) Each repository keeps its sense as its own context. (c) Both repositories remove the term egress point.
+- **Consequences:** The glossary here gets one entry. The cheez-wiki glossary, its draft change map spec, and one ADR there change, and a cheez-wiki thread makes those writes. A reader from a network background can still misread the term.

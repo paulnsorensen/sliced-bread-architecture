@@ -29,8 +29,13 @@ node --test tests/check-contracts.test.mjs
 node --test tests/audit-boundaries.test.mjs
 node --test tests/docs-accuracy.test.mjs
 node --test tests/site-404.test.mjs
+npm --prefix site run check
+python3 -m unittest discover -s skills/sliced-bread-guard/tests -v
+npm --prefix skills/sliced-bread-depth-ratchet ci --ignore-scripts
+node --test skills/sliced-bread-depth-ratchet/tests/acceptance.test.mjs
 ```
 
+The guard suite uses Python 3.11+, Git and Node 22. It installs the locked TypeScript fixture dependencies in a temporary directory. For the offline Python consumer test alone, add `-p test_python.py` to the unittest command.
 The site behavior test builds an isolated fixture and verifies the generated 404 page. A bare site build is not equivalent because it does not assert the rendered heading, explanatory copy, and documentation link.
 
 To run the documentation site during development:

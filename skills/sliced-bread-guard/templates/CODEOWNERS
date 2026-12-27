@@ -3,6 +3,8 @@
 /slices.toml                          @architecture-owners
 /sbguard-baseline.json                @architecture-owners
 /.dependency-cruiser.sbguard.cjs      @architecture-owners
+/sbguard-python.json                  @architecture-owners
+/.github/instructions/                @architecture-owners
 /tools/sliced-bread-guard/            @architecture-owners
 /.github/workflows/sliced-bread-guard.yml @architecture-owners
 /.githooks/                           @architecture-owners

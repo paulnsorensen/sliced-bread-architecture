@@ -26,3 +26,10 @@ Append-only journal of wiki-ingest decisions. Never a routing target.
 - 2026-11-22 · — · new-page · architecture/sliced-bread-guard.md · guard prototype (#69) had no page; records identity-set gate, shrink-only baseline, and trust-boundary gotchas
 
 - 2026-11-29 · — · new-page · architecture/depth-ratchet.md · depth ratchet prototype (#71) had no architecture page; records mode, per-slice, and tighten rationale
+
+- 2026-12-26 · 592fd3fe5f43d98b · merged · architecture/sliced-bread-guard.md · vendored Python guard, exact roles and install order
+
+- 2026-12-26 · c8ebf391b4794042 · merged · architecture/depth-ratchet.md · Python depth keys and trusted-base ratchet
+
+- 2026-12-26 · 835ee9b1e6aa536b · merged · architecture/sliced-bread-guard.md · distinguish executable spines, exact raw snapshots and pytest import roots
+- 2026-12-26 · 2aecc719f39e493a · merged · architecture/depth-ratchet.md · Python version 2 counts constrained matches and directly imported module initialization; draft caps need remeasurement.

@@ -1,14 +1,17 @@
-#!/usr/bin/env python3
 """Launcher for sliced-bread-guard. Needs Python 3.11+ (tomllib)."""
 
 import sys
 from pathlib import Path
 
-if sys.version_info < (3, 11):
-    sys.exit('sliced-bread-guard needs Python 3.11 or newer')
+MINIMUM = (3, 11)
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+if __name__ == '__main__':
+    if sys.version_info < MINIMUM:
+        sys.exit(f'sliced-bread-guard needs Python {MINIMUM[0]}.{MINIMUM[1]} or newer')
 
-from sbguard_lib.cli import main  # noqa: E402
+    sys.dont_write_bytecode = True  # A fresh install must not dirty the consumer tree.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-sys.exit(main())
+    from sbguard_lib.cli import main
+
+    sys.exit(main())

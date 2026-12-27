@@ -53,6 +53,8 @@ These lines are information for the code-owner review; they do not fail the chec
 
 ## Backend support matrix
 
+See the [Python matrix](python.md#check-matrix) for the AST backend, additional rules SB-08 through SB-11, depth metrics and review evidence.
+
 | ID    | TypeScript: dependency-cruiser 18.7                                      |
 | ----- | ------------------------------------------------------------------------ |
 | SB-00 | native: `to.couldNotResolve`                                             |

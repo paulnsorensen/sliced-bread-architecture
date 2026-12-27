@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict'
-import { cp, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
+import {
+  constants,
+  cp,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rm,
+  unlink,
+  writeFile,
+} from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -13,6 +23,8 @@ const GROWTH_MARKER = 'doctrine:growth-cases'
 const GROWTH_SUMMARY_MARKER = 'doctrine:growth-summary'
 const CATALOG_MARKER = 'skills:catalog'
 const LEGACY_ARROWS_MARKER = 'doctrine:arrows'
+const REFERENCE = 'reference/sliced-bread.md'
+const SHIPPED_REFERENCE = 'skills/sliced-bread-review/references/sliced-bread.md'
 
 async function copyContractTree(destination) {
   for (const relative of ['reference', 'scripts', 'skills', 'docs/adr', 'site/src/content/docs']) {
@@ -205,6 +217,69 @@ test('declared consumers fail closed on missing or divergent blocks', async () =
     assert.match(result.output, /doctrine:arrows/)
   } finally {
     await removeFixture(legacyRoot)
+  }
+})
+
+test('the shipped reference copy is a regular file identical to the reference', async () => {
+  // Installers need a regular file. O_NOFOLLOW makes open fail with ELOOP on a symlink.
+  const shipped = await open(
+    join(ROOT, SHIPPED_REFERENCE),
+    constants.O_RDONLY | constants.O_NOFOLLOW,
+  )
+  try {
+    assert.ok((await shipped.stat()).isFile(), `${SHIPPED_REFERENCE}: expected a regular file`)
+    assert.deepEqual(await shipped.readFile(), await readFile(join(ROOT, REFERENCE)))
+  } finally {
+    await shipped.close()
+  }
+
+  const root = await fixture()
+  try {
+    await copyContractTree(root)
+    const result = runChecker(root)
+    assert.equal(result.status, 0, result.output)
+  } finally {
+    await removeFixture(root)
+  }
+})
+
+test('a changed shipped reference copy fails, even outside the marker blocks', async () => {
+  const canonical = await readFile(join(ROOT, REFERENCE), 'utf8')
+  const changes = [
+    ['changed prose', canonical.replace('## Why Vertical Slices?', '## Why Slices?')],
+    ['missing final newline', canonical.replace(/\n$/, '')],
+  ]
+  for (const [change, text] of changes) {
+    assert.notEqual(text, canonical, `${change}: the case must change the copy`)
+    const root = await fixture()
+    try {
+      await copyContractTree(root)
+      await writeFile(join(root, SHIPPED_REFERENCE), text)
+      const result = runChecker(root)
+      assert.equal(result.status, 1, `${change}: ${result.output}`)
+      assert.match(
+        result.output,
+        new RegExp(escapeRegExp(`${SHIPPED_REFERENCE}: diverges from ${REFERENCE}`)),
+      )
+    } finally {
+      await removeFixture(root)
+    }
+  }
+})
+
+test('a missing shipped reference copy fails', async () => {
+  const root = await fixture()
+  try {
+    await copyContractTree(root)
+    await unlink(join(root, SHIPPED_REFERENCE))
+    const result = runChecker(root)
+    assert.equal(result.status, 1, result.output)
+    assert.match(
+      result.output,
+      new RegExp(escapeRegExp(`${SHIPPED_REFERENCE}: shipped reference copy is missing`)),
+    )
+  } finally {
+    await removeFixture(root)
   }
 })
 

@@ -13,7 +13,8 @@ description: >-
 # Sliced Bread Review
 
 Review the target change set against the Sliced Bread architecture. The full
-rationale lives at
+rationale ships with this skill in
+[`references/sliced-bread.md`](references/sliced-bread.md) and is also online at
 <https://cheeselord.dev/sliced-bread-architecture/reference/sliced-bread/>;
 this skill is the operational checklist.
 

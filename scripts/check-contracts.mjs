@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
 const CONTRACT_PATH = 'reference/doctrine-contracts.json'
 const REFERENCE_PATH = 'reference/sliced-bread.md'
+// Skill installers copy only skills/<name>/, so the review skill ships its own full copy.
+const SHIPPED_REFERENCE_PATH = 'skills/sliced-bread-review/references/sliced-bread.md'
 const MARKERS = {
   severity: 'doctrine:severity-cases',
   growth: 'doctrine:growth-cases',
@@ -273,6 +275,18 @@ function checkLegacyConsumers(errors, checked) {
   checked.push('checked authored doctrine blocks (arrows, severity, growth guards, growth summary)')
 }
 
+function checkShippedReference(errors, checked) {
+  const canonical = readText(REFERENCE_PATH, errors, 'canonical doctrine')
+  const shipped = readText(SHIPPED_REFERENCE_PATH, errors, 'shipped reference copy')
+  if (canonical.ok && shipped.ok && shipped.text !== canonical.text) {
+    errors.push(
+      `${SHIPPED_REFERENCE_PATH}: diverges from ${REFERENCE_PATH}` +
+        firstDivergence(canonical.text, shipped.text),
+    )
+  }
+  checked.push('checked shipped reference copy (whole file)')
+}
+
 function parseCatalog(block, file, errors) {
   const lines = block.split('\n').filter((line) => line.trim())
   if (lines.length < 3 || !/^\|\s*Tool\s*\|\s*Scope\s*\|$/.test(lines[0])) {
@@ -448,6 +462,7 @@ function main() {
     checked.push('skipped case-projection checks (contract invalid)')
   }
   checkLegacyConsumers(errors, checked)
+  checkShippedReference(errors, checked)
   checkCatalog(errors, checked)
   checkDryRunSentence(errors, checked)
   checkAdrs(errors, checked)

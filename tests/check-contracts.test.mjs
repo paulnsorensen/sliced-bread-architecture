@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict'
-import { cp, lstat, mkdir, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
+import {
+  constants,
+  cp,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rm,
+  unlink,
+  writeFile,
+} from 'node:fs/promises'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -211,9 +221,17 @@ test('declared consumers fail closed on missing or divergent blocks', async () =
 })
 
 test('the shipped reference copy is a regular file identical to the reference', async () => {
-  const shipped = join(ROOT, SHIPPED_REFERENCE)
-  assert.ok((await lstat(shipped)).isFile(), `${SHIPPED_REFERENCE}: installers need a regular file`)
-  assert.deepEqual(await readFile(shipped), await readFile(join(ROOT, REFERENCE)))
+  // Installers need a regular file. O_NOFOLLOW makes open fail with ELOOP on a symlink.
+  const shipped = await open(
+    join(ROOT, SHIPPED_REFERENCE),
+    constants.O_RDONLY | constants.O_NOFOLLOW,
+  )
+  try {
+    assert.ok((await shipped.stat()).isFile(), `${SHIPPED_REFERENCE}: expected a regular file`)
+    assert.deepEqual(await shipped.readFile(), await readFile(join(ROOT, REFERENCE)))
+  } finally {
+    await shipped.close()
+  }
 
   const root = await fixture()
   try {
